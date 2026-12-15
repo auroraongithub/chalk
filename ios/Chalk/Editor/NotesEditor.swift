@@ -244,13 +244,15 @@ struct BlockRow: View {
                 .fill(bgColor(row.color ?? "gray_bg"))
                 .padding(.leading, CGFloat(row.depth) * 22)
                 .padding(.horizontal, -10)
+                .padding(.bottom, r > 0 ? 0 : -2)
         } else if let c = doc.calloutColor(row.id) {
             let r: CGFloat = doc.endsCallout(row.id) ? 8 : 0
             UnevenRoundedRectangle(bottomLeadingRadius: r, bottomTrailingRadius: r)
                 .fill(bgColor(c))
                 .padding(.leading, CGFloat(doc.calloutDepth(row.id)) * 22)
                 .padding(.horizontal, -10)
-                .padding(.bottom, r > 0 ? -8 : 0)
+                // close the 2 pt gap between rows, so the box reads as one piece
+                .padding(.bottom, r > 0 ? -8 : -2)
         } else if let c = row.color, c.hasSuffix("_bg") {
             RoundedRectangle(cornerRadius: 4).fill(bgColor(c))
         }
