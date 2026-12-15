@@ -14,38 +14,45 @@ What matters:
   (a definition, a memorable explanation, an exam hint), with a short English gloss if needed.
 - Output Markdown only, no preamble or closing remarks."""
 
-NOTES = BASE + """
+FORMAT = """
+Format: Notion-flavored Markdown. Besides normal Markdown you may use:
+- Toggle (folded block): <details>
+<summary>Short label</summary>
+	indented children (one tab per level)
+</details>
+- Toggle heading: "## Heading {toggle="true"}" followed by its children indented one tab.
+- Callout: <callout icon="⚠️" color="yellow_bg">
+	text
+</callout>
+- Colour on a block: append {color="red"} (gray, brown, orange, yellow, green, blue, purple, pink, red, or *_bg).
+- To-do: "- [ ] item". Equation: $$ ... $$ on its own lines; inline $...$.
 
-Write the notes for this class with these sections, skipping any that would be empty:
+Make it easy to digest. The visible layer must be short enough to read in a minute or two: per topic, a toggle
+heading whose visible children are the 1-4 points that matter, each one line. Put explanations, worked examples,
+the professor's exact Taglish quotes, side remarks and anything long inside toggles under the point they belong to.
+Fold, never cut: every piece of real lecture content must still be somewhere in the notes."""
 
-## Summary
-Two or three sentences: what the class covered.
+NOTES = BASE + FORMAT + """
 
-## Exam focus
-Points the professor stressed: said would be on the exam, repeated, said to remember ("tandaan", "importante",
-"lalabas"), or wrote on the board. Also every moment flagged with a MARK line in the transcript, but only when the
-talk around it is real content. Each point: the content itself, then its time, e.g. "... [12:34]".
+Structure, skipping any part that would be empty:
 
-## Notes
-The lecture as an outline in the order it was taught, with ### headings per topic. Bullets, bold for key terms.
-Definitions in the professor's words. Worked examples step by step.
+1. A 2-3 sentence summary (plain text, no heading).
+2. A callout titled with ⚠️ for exam focus: what the professor stressed (said would be on the exam, repeated,
+   "tandaan", "importante", "lalabas"), plus moments flagged with a MARK line in the transcript, only when the talk
+   around them is real content. One line each, with its time like [12:34].
+3. "## Topic {toggle="true"}" per topic in the order it was taught. Key terms in bold; definitions in the
+   professor's words; worked examples inside a toggle named "Example: ...".
+4. "## Announcements {toggle="true"}" with deadlines, quizzes, requirements and dates as said.
+5. "## Flashcards {toggle="true"}" with one card per line as `question :: answer`, 8 to 25 cards.
+6. "## Unclear {toggle="true"}" with parts too garbled to use and their times."""
 
-## Announcements
-Deadlines, quizzes, requirements, schedule changes, with dates as said.
-
-## Flashcards
-One card per line in the form `question :: answer`, covering the key terms and exam-focus points. 8 to 25 cards.
-
-## Unclear
-Parts of the recording that were too garbled to use, with their times."""
-
-EDIT = BASE + """
+EDIT = BASE + FORMAT + """
 
 You are given the current notes, the transcript and the student's request. Change the notes as asked and keep
 everything else exactly as it is, including the student's own edits. Use only what the lecture said (and the
 attached materials if any). Return the complete updated notes."""
 
-MATERIAL = BASE + """
+MATERIAL = BASE + FORMAT + """
 
 The student added supplementary material (slides, handouts, photos of the board). Update the existing notes with
 only a small amount from it:
@@ -60,8 +67,9 @@ ASK = BASE + """
 Answer the student's question about this class from the transcript (and notes). Be short and direct. Quote the
 professor's words when useful and give the time, e.g. [12:34]. If the class did not cover it, say so in one line."""
 
-STUDY = BASE + """
+STUDY = BASE + FORMAT + """
 
 Make a reviewer for an exam from several lectures of one subject. Combine and deduplicate across classes, ordered
-by topic. Sections: ## Exam focus (everything stressed, with the class date), ## Topics (### per topic: key
-points, definitions in the professors' words, examples), ## Flashcards (`question :: answer`, 15 to 50 cards)."""
+by topic: an exam-focus callout (everything stressed, with the class date), a toggle heading per topic (visible:
+the key points; folded: definitions in the professors' words, examples), then a "## Flashcards {toggle="true"}"
+with `question :: answer` lines, 15 to 50 cards."""
