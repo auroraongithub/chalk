@@ -49,7 +49,7 @@ Done and tested: notes writer with `claude -p`, pairing with a QR link code (`py
    4. Fallback on the PC: `server\start.ps1` and `server\link.ps1` run the same server here.
 
 ## Blocked
-(nothing)
+- Real-phone checks (locked recording, live text while locked, Live Activity and Mark on the lock screen, recording after a call, Neural Engine speed, notes sync and editor on the phone): the app isn't on the iPhone yet. Installing it needs Sean's Apple ID in Sideloadly (Needs Sean 1), and the iPhone wasn't connected to this PC when checked (2026-12-16). Everything else was tested in CI, the simulator, and against nijika. Once it's installed and the phone is connected, these can be run from this PC with the iphone tools.
 
 ## Known limits
 - Live text needs the Neural Engine to keep up while locked; if it doesn't on the 16 Pro, pieces wait on disk and are transcribed when the app is opened.
