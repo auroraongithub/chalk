@@ -1,0 +1,558 @@
+"""chalk server: takes a class recording in pieces, transcribes each one as it arrives, writes notes after class
+and hands them to the connectors (toybox, a folder, ...). Standard library only; the engines, the notes writer and
+the connectors are small modules picked by config.json.
+
+Run: python server/chalk.py   (config.json next to this file, see config.example.json)
+"""
+
+import json
+import os
+import re
+import secrets
+import sys
+import threading
+import time
+import traceback
+import wave
+import array
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import engines  # noqa: E402
+import connectors  # noqa: E402
+from notes import writer as notes_writer  # noqa: E402
+
+
+def load_config():
+    p = os.environ.get("CHALK_CONFIG") or os.path.join(HERE, "config.json")
+    if not os.path.exists(p):
+        p = os.path.join(HERE, "config.example.json")
+    with open(p, encoding="utf-8") as f:
+        cfg = json.load(f)
+    cfg["_dir"] = os.path.dirname(os.path.abspath(p))
+    return cfg
+
+
+CFG = load_config()
+DATA = os.path.abspath(os.path.join(CFG["_dir"], CFG.get("data", "data")))
+WWW = os.path.abspath(os.path.join(CFG["_dir"], CFG.get("www", "../dist")))
+os.makedirs(os.path.join(DATA, "sessions"), exist_ok=True)
+
+
+def read_secret(spec, name):
+    """A secret from {name}_file (path) or {name}_env (env var) in a config block."""
+    if spec.get(name + "_env") and os.environ.get(spec[name + "_env"]):
+        return os.environ[spec[name + "_env"]].strip()
+    f = spec.get(name + "_file")
+    if f:
+        f = os.path.expanduser(f)
+        if not os.path.isabs(f):
+            f = os.path.join(CFG["_dir"], f)
+        if os.path.exists(f):
+            with open(f, encoding="utf-8") as fh:
+                return fh.read().strip()
+    return ""
+
+
+def server_token():
+    t = read_secret(CFG, "token")
+    if t:
+        return t
+    f = os.path.join(CFG["_dir"], CFG.get("token_file") or "token.txt")
+    t = secrets.token_urlsafe(24)
+    with open(f, "w", encoding="utf-8") as fh:
+        fh.write(t)
+    try:
+        os.chmod(f, 0o600)
+    except OSError:
+        pass
+    print("made a new token in", f)
+    return t
+
+
+TOKEN = server_token()
+ENGINE = engines.make(CFG.get("engine") or {"kind": "fake"}, read_secret)
+CONNECTORS = connectors.make_all(CFG.get("connectors") or [], read_secret)
+LOCK = threading.RLock()
+WAKE = threading.Event()
+
+# ---------------------------------------------------------------- sessions on disk
+
+
+def sdir(sid):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{6,40}", sid or ""):
+        raise KeyError(sid)
+    return os.path.join(DATA, "sessions", sid)
+
+
+def jload(p, d=None):
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return d
+
+
+def jsave(p, o):
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(o, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, p)
+
+
+def meta(sid):
+    m = jload(os.path.join(sdir(sid), "meta.json"))
+    if m is None:
+        raise KeyError(sid)
+    return m
+
+
+def save_meta(sid, m):
+    jsave(os.path.join(sdir(sid), "meta.json"), m)
+
+
+def segs_of(sid):
+    """All transcript pieces in order: [{n, t0, segs:[{t, e, text}]}]."""
+    out = []
+    p = os.path.join(sdir(sid), "transcript.jsonl")
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    out.append(json.loads(line))
+    last = {}
+    for x in out:  # a piece sent again (edited or retried) replaces the earlier one
+        last[x["n"]] = x
+    return [last[k] for k in sorted(last)]
+
+
+def new_session(subject, title, sid=None):
+    sid = sid or (time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3))
+    if os.path.exists(os.path.join(sdir(sid), "meta.json")):
+        return meta(sid)
+    os.makedirs(os.path.join(sdir(sid), "chunks"))
+    m = {
+        "id": sid,
+        "subject": subject.strip() or "Class",
+        "title": title.strip(),
+        "started": time.time(),
+        "state": "live",  # live -> ending -> notes -> ready | failed
+        "chunks": {},  # n -> {t0, dur, state: queued|done|silent|failed, err?}
+        "notes_state": "",
+        "sent": {},
+    }
+    save_meta(sid, m)
+    return m
+
+
+# ---------------------------------------------------------------- audio
+
+
+def wav_rms(path):
+    """Loudness of a 16-bit PCM wav, 0..1. Used to skip silent pieces (whisper invents text on silence)."""
+    try:
+        with wave.open(path, "rb") as w:
+            if w.getsampwidth() != 2:
+                return 1.0
+            a = array.array("h", w.readframes(w.getnframes()))
+    except (wave.Error, EOFError, OSError):
+        return 1.0
+    if not a:
+        return 0.0
+    step = max(1, len(a) // 40000)
+    s = 0
+    n = 0
+    for i in range(0, len(a), step):
+        s += a[i] * a[i]
+        n += 1
+    return (s / n) ** 0.5 / 32768
+
+
+JUNK = re.compile(
+    r"^\s*(thank you\.?|thanks for watching!?|subscribe.*|please subscribe.*|you|\.+|music|\[.*\]|\(.*\))\s*$", re.I
+)
+
+
+def clean_segs(segs, t0):
+    out = []
+    for s in segs:
+        text = (s.get("text") or "").strip()
+        if not text or JUNK.match(text):
+            continue
+        if s.get("no_speech", 0) > 0.7 and s.get("logprob", 0) < -0.8:
+            continue
+        if out and out[-1]["text"] == text:  # whisper loops
+            continue
+        out.append({"t": round(t0 + s.get("start", 0), 2), "e": round(t0 + s.get("end", 0), 2), "text": text})
+    return out
+
+
+# ---------------------------------------------------------------- the transcription worker (one at a time)
+
+
+def prompt_for(sid, m, before_n):
+    """Whisper prompt: subject words + the end of what came before, so spellings and the Taglish style carry on."""
+    prev = [x for x in segs_of(sid) if x["n"] < before_n]
+    tail = " ".join(s["text"] for x in prev[-3:] for s in x["segs"])[-400:]
+    base = CFG.get("prompt") or "Lecture in Taglish (Filipino and English mixed). Sige, so ang next topic natin is"
+    terms = ", ".join(m.get("terms") or [])
+    p = "%s %s. %s %s" % (m["subject"], ("Terms: " + terms + ".") if terms else "", base if not tail else "", tail)
+    return p.strip()
+
+
+def next_job():
+    with LOCK:
+        best = None
+        for sid in sorted(os.listdir(os.path.join(DATA, "sessions"))):
+            try:
+                m = meta(sid)
+            except KeyError:
+                continue
+            for n, c in m["chunks"].items():
+                if c["state"] == "queued":
+                    k = (m["started"], int(n))
+                    if best is None or k < best[0]:
+                        best = (k, sid, int(n))
+            if m["state"] == "ending" and not any(c["state"] == "queued" for c in m["chunks"].values()):
+                m["state"] = "notes"
+                save_meta(sid, m)
+                threading.Thread(target=make_notes, args=(sid,), daemon=True).start()
+        return best
+
+
+def transcribe(sid, n):
+    m = meta(sid)
+    c = m["chunks"][str(n)]
+    path = os.path.join(sdir(sid), "chunks", "%05d.wav" % n)
+    rms = wav_rms(path)
+    if rms < CFG.get("silence_rms", 0.004):
+        state, segs, err = "silent", [], ""
+    else:
+        try:
+            t = time.time()
+            raw = ENGINE.transcribe(path, prompt=prompt_for(sid, m, n), language=CFG.get("language"))
+            segs = clean_segs(raw, c["t0"])
+            state, err = "done", ""
+            print("piece %s/%d: %d lines in %.1fs" % (sid, n, len(segs), time.time() - t))
+        except Exception as e:  # keep going, the piece can be retried
+            traceback.print_exc()
+            state, segs, err = "failed", [], "%s: %s" % (type(e).__name__, str(e)[:300])
+    with LOCK:
+        m = meta(sid)
+        m["chunks"][str(n)].update(state=state, err=err, at=time.time())
+        if segs:
+            with open(os.path.join(sdir(sid), "transcript.jsonl"), "a", encoding="utf-8") as f:
+                f.write(json.dumps({"n": n, "t0": c["t0"], "segs": segs}, ensure_ascii=False) + "\n")
+        save_meta(sid, m)
+
+
+def worker():
+    while True:
+        try:
+            job = next_job()
+        except Exception:
+            traceback.print_exc()
+            job = None
+        if job:
+            transcribe(job[1], job[2])
+            continue
+        WAKE.wait(5)
+        WAKE.clear()
+
+
+# ---------------------------------------------------------------- notes + connectors
+
+
+def transcript_text(sid):
+    lines = []
+    for x in segs_of(sid):
+        for s in x["segs"]:
+            t = int(s["t"])
+            lines.append("[%02d:%02d] %s" % (t // 60, t % 60, s["text"]))
+    return "\n".join(lines)
+
+
+def make_notes(sid):
+    m = meta(sid)
+    try:
+        text = transcript_text(sid)
+        if not text.strip():
+            raise ValueError("nothing was transcribed")
+        md = notes_writer.write(CFG.get("notes") or {}, m, text, read_secret)
+        with open(os.path.join(sdir(sid), "notes.md"), "w", encoding="utf-8") as f:
+            f.write(md)
+        with LOCK:
+            m = meta(sid)
+            m.update(state="ready", notes_state="", notes_at=time.time())
+            save_meta(sid, m)
+        if CFG.get("auto_send", True):
+            send(sid, [c.id for c in CONNECTORS if c.auto])
+    except Exception as e:
+        traceback.print_exc()
+        with LOCK:
+            m = meta(sid)
+            m.update(state="failed", notes_state="%s: %s" % (type(e).__name__, str(e)[:400]))
+            save_meta(sid, m)
+
+
+def read_notes(sid):
+    p = os.path.join(sdir(sid), "notes.md")
+    if not os.path.exists(p):
+        return ""
+    with open(p, encoding="utf-8") as f:
+        return f.read()
+
+
+def send(sid, ids):
+    m = meta(sid)
+    md = read_notes(sid)
+    res = {}
+    for c in CONNECTORS:
+        if c.id not in ids:
+            continue
+        try:
+            res[c.id] = {"ok": True, "msg": c.send(m, md, transcript_text(sid)), "at": time.time()}
+        except Exception as e:
+            traceback.print_exc()
+            res[c.id] = {"ok": False, "msg": "%s: %s" % (type(e).__name__, str(e)[:300]), "at": time.time()}
+    with LOCK:
+        m = meta(sid)
+        m.setdefault("sent", {}).update(res)
+        save_meta(sid, m)
+    return res
+
+
+# ---------------------------------------------------------------- http
+
+MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
+        ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2",
+        ".webmanifest": "application/manifest+json"}
+
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *a):
+        if os.environ.get("CHALK_LOG"):
+            sys.stderr.write("%s %s\n" % (self.command, self.path))
+
+    def cors(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
+
+    def reply(self, code, obj=None, raw=None, ctype="application/json"):
+        body = raw if raw is not None else json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.cors()
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body(self, limit=40 << 20):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > limit:
+            raise ValueError("too big")
+        return self.rfile.read(n) if n else b""
+
+    def jbody(self):
+        b = self.body(1 << 20)
+        return json.loads(b or b"{}")
+
+    def authed(self):
+        a = self.headers.get("Authorization") or ""
+        return secrets.compare_digest(a.encode(), ("Bearer " + TOKEN).encode())
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.cors()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_GET(self):
+        self.route("GET")
+
+    def do_POST(self):
+        self.route("POST")
+
+    def do_PUT(self):
+        self.route("PUT")
+
+    def route(self, method):
+        u = urlparse(self.path)
+        parts = [p for p in u.path.split("/") if p]
+        if not parts or parts[0] != "api":
+            if method == "GET":
+                return self.static(u.path)
+            return self.reply(404, {"error": "not found"})
+        if parts == ["api", "ping"]:
+            return self.reply(200, {"ok": True, "app": "chalk", "engine": ENGINE.name})
+        if not self.authed():
+            return self.reply(401, {"error": "token"})
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        try:
+            return self.api(method, parts[1:], q)
+        except KeyError:
+            return self.reply(404, {"error": "no such class"})
+        except ValueError as e:
+            return self.reply(400, {"error": str(e)})
+
+    def api(self, method, p, q):
+        if p == ["info"] and method == "GET":
+            return self.reply(200, {
+                "engine": ENGINE.name,
+                "connectors": [{"id": c.id, "name": c.name, "auto": c.auto} for c in CONNECTORS],
+                "subjects": sorted({meta(s)["subject"] for s in os.listdir(os.path.join(DATA, "sessions"))
+                                    if os.path.exists(os.path.join(DATA, "sessions", s, "meta.json"))}),
+            })
+        if p == ["s"] and method == "GET":
+            rows = []
+            for s in sorted(os.listdir(os.path.join(DATA, "sessions")), reverse=True)[:200]:
+                try:
+                    m = meta(s)
+                except KeyError:
+                    continue
+                rows.append({k: m.get(k) for k in ("id", "subject", "title", "started", "state", "dur")})
+            return self.reply(200, {"sessions": rows})
+        if p == ["s"] and method == "POST":
+            b = self.jbody()
+            m = new_session(str(b.get("subject") or ""), str(b.get("title") or ""), b.get("id") or None)
+            if b.get("started"):
+                m["started"] = float(b["started"])
+                save_meta(m["id"], m)
+            return self.reply(200, m)
+        if len(p) < 2 or p[0] != "s":
+            return self.reply(404, {"error": "not found"})
+        sid = p[1]
+        sdir(sid)
+        if len(p) == 2 and method == "GET":
+            m = meta(sid)
+            since = int(q.get("since") or -1)
+            pieces = [x for x in segs_of(sid) if x["n"] > since]
+            out = {"meta": m, "pieces": pieces}
+            if m["state"] in ("ready", "failed") or q.get("notes"):
+                out["notes"] = read_notes(sid)
+            return self.reply(200, out)
+        if len(p) == 4 and p[2] == "chunk" and method == "PUT":
+            n = int(p[3])
+            if not 0 <= n < 100000:
+                raise ValueError("bad piece number")
+            data = self.body()
+            if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+                raise ValueError("pieces are 16-bit wav")
+            with LOCK:
+                m = meta(sid)
+                have = m["chunks"].get(str(n))
+                if have and have["state"] != "failed":
+                    return self.reply(200, {"ok": True, "dup": True})
+                with open(os.path.join(sdir(sid), "chunks", "%05d.wav" % n), "wb") as f:
+                    f.write(data)
+                t0 = float(q.get("t0") or 0)
+                dur = float(q.get("dur") or 0)
+                m["chunks"][str(n)] = {"t0": t0, "dur": dur, "state": "queued"}
+                m["dur"] = max(m.get("dur") or 0, t0 + dur)
+                if m["state"] in ("ready", "failed") and m.get("notes_state") != "edited":
+                    m["state"] = "ending"  # a late piece after End: redo the notes with it
+                save_meta(sid, m)
+            WAKE.set()
+            return self.reply(200, {"ok": True})
+        if len(p) == 4 and p[2] == "text" and method == "PUT":
+            # the phone transcribed this piece itself (on-device whisper): just keep the text
+            n = int(p[3])
+            if not 0 <= n < 100000:
+                raise ValueError("bad piece number")
+            b = self.jbody()
+            t0 = float(q.get("t0") or b.get("t0") or 0)
+            dur = float(q.get("dur") or b.get("dur") or 0)
+            segs = clean_segs(b.get("segs") or [], t0)
+            with LOCK:
+                m = meta(sid)
+                m["chunks"][str(n)] = {"t0": t0, "dur": dur, "state": "done", "src": "phone", "at": time.time()}
+                m["dur"] = max(m.get("dur") or 0, t0 + dur)
+                with open(os.path.join(sdir(sid), "transcript.jsonl"), "a", encoding="utf-8") as f:
+                    f.write(json.dumps({"n": n, "t0": t0, "segs": segs}, ensure_ascii=False) + "\n")
+                if m["state"] in ("ready", "failed") and m.get("notes_state") != "edited":
+                    m["state"] = "ending"
+                save_meta(sid, m)
+            WAKE.set()
+            return self.reply(200, {"ok": True, "lines": len(segs)})
+        if p[2:] == ["end"] and method == "POST":
+            b = self.jbody()
+            with LOCK:
+                m = meta(sid)
+                m["expect"] = int(b.get("pieces") or 0)
+                m["state"] = "ending"
+                m["notes_state"] = ""
+                m["ended"] = time.time()
+                save_meta(sid, m)
+            WAKE.set()
+            return self.reply(200, {"ok": True})
+        if p[2:] == ["notes"] and method == "PUT":
+            md = self.body(2 << 20).decode("utf-8")
+            with open(os.path.join(sdir(sid), "notes.md"), "w", encoding="utf-8") as f:
+                f.write(md)
+            with LOCK:
+                m = meta(sid)
+                m["notes_state"] = "edited"
+                m["edited_at"] = time.time()
+                save_meta(sid, m)
+            return self.reply(200, {"ok": True})
+        if p[2:] == ["redo"] and method == "POST":
+            with LOCK:
+                m = meta(sid)
+                m.update(state="ending", notes_state="")
+                for c in m["chunks"].values():
+                    if c["state"] == "failed":
+                        c["state"] = "queued"
+                save_meta(sid, m)
+            WAKE.set()
+            return self.reply(200, {"ok": True})
+        if p[2:] == ["send"] and method == "POST":
+            b = self.jbody()
+            ids = b.get("to") or [c.id for c in CONNECTORS]
+            return self.reply(200, {"sent": send(sid, ids)})
+        if p[2:] == ["meta"] and method == "POST":
+            b = self.jbody()
+            with LOCK:
+                m = meta(sid)
+                for k in ("subject", "title"):
+                    if isinstance(b.get(k), str):
+                        m[k] = b[k].strip() or m[k]
+                if isinstance(b.get("terms"), list):
+                    m["terms"] = [str(t)[:60] for t in b["terms"][:80]]
+                save_meta(sid, m)
+            return self.reply(200, m)
+        return self.reply(404, {"error": "not found"})
+
+    def static(self, path):
+        rel = os.path.normpath(path.lstrip("/")).replace("\\", "/")
+        if rel.startswith("..") or rel in (".", ""):
+            rel = "index.html"
+        f = os.path.join(WWW, rel)
+        if not os.path.isfile(f):
+            f = os.path.join(WWW, "index.html")
+        if not os.path.isfile(f):
+            return self.reply(404, {"error": "build the app first (npm run build)"})
+        with open(f, "rb") as fh:
+            data = fh.read()
+        return self.reply(200, raw=data, ctype=MIME.get(os.path.splitext(f)[1], "application/octet-stream"))
+
+
+def main():
+    # pieces left queued by a restart get picked up again; pieces stuck mid-transcribe are re-queued
+    threading.Thread(target=worker, daemon=True).start()
+    host = CFG.get("host", "0.0.0.0")
+    port = int(os.environ.get("CHALK_PORT") or CFG.get("port", 8795))
+    print("chalk on http://%s:%d  engine=%s  connectors=%s" % (host, port, ENGINE.name,
+                                                                 ",".join(c.id for c in CONNECTORS) or "-"))
+    ThreadingHTTPServer((host, port), H).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

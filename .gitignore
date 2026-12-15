@@ -1,0 +1,11 @@
+server/data/
+server/token.txt
+server/config.json
+server/*_key.txt
+__pycache__/
+node_modules/
+dist/
+ios/*.xcodeproj/
+ios/build/
+.DS_Store
+*.ipa
