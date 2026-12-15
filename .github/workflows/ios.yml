@@ -156,7 +156,8 @@ jobs:
           cd ios/WhisperCheck
           cp ../Chalk/Transcription/WhisperEngine.swift Sources/WhisperCheck/
           swift build -c release 2>&1 | grep -E "error|warning: unre|Compiling WhisperCheck|Build complete" | head -40
-          .build/release/WhisperCheck openai_whisper-large-v3-v20240930_turbo clip.wav models | tee whisper.log
+          set -o pipefail
+          .build/release/WhisperCheck openai_whisper-large-v3-v20240930_turbo clip.wav models 2>&1 | tee whisper.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

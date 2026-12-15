@@ -24,6 +24,31 @@ let took = Date().timeIntervalSince(t2)
 for s in segs { print(String(format: "%6.1f  %@", s.start, s.text)) }
 print(String(format: "%.1f s of audio in %.1f s (%.1fx real time)", seconds, took, seconds / took))
 
+// raw output for a few option sets, to see what the engine's filters and options do
+let compute = ModelComputeOptions(melCompute: .cpuOnly, audioEncoderCompute: .cpuAndNeuralEngine, textDecoderCompute: .cpuAndNeuralEngine)
+let kit = try await WhisperKit(WhisperKitConfig(model: model, modelFolder: folder.path, computeOptions: compute, verbose: false,
+                                                logLevel: .error, prewarm: false, load: true, download: false))
+func raw(_ name: String, _ opts: DecodingOptions) async throws {
+    let r = try await kit.transcribe(audioArray: samples, decodeOptions: opts)
+    print("--- \(name): \(r.count) results, language \(r.first?.language ?? "?")")
+    for x in r {
+        for s in x.segments {
+            print(String(format: "  %5.1f-%5.1f nospeech %.2f logprob %.2f  %@", s.start, s.end, s.noSpeechProb, s.avgLogprob, s.text))
+        }
+    }
+}
+var o = DecodingOptions(task: .transcribe, language: nil, temperature: 0, usePrefillPrompt: true, detectLanguage: true,
+                        skipSpecialTokens: true, withoutTimestamps: false, wordTimestamps: false)
+try await raw("detect, no prompt", o)
+if let tok = kit.tokenizer {
+    o.promptTokens = Array(tok.encode(text: " " + prompt).filter { $0 < tok.specialTokens.specialTokenBegin }.suffix(200))
+    try await raw("detect, prompt", o)
+}
+o.language = "tl"; o.detectLanguage = false
+try await raw("tl, prompt", o)
+o.language = "en"
+try await raw("en, prompt", o)
+
 let text = segs.map(\.text).joined(separator: " ").lowercased()
 let words = ["database", "redundancy", "normal", "value", "cell", "bawat", "yung", "diba", "quiz", "ang"]
 let hits = words.filter { text.contains($0) }
