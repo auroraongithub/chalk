@@ -17,12 +17,13 @@ concurrency:
 
 jobs:
   app:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Xcode
         run: |
+          ls -d /Applications/Xcode*.app
           x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
           sudo xcode-select -s "$x"
           xcodebuild -version
