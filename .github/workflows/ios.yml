@@ -71,7 +71,10 @@ jobs:
           set -o pipefail
           xcodebuild test-without-building -project Chalk.xcodeproj -scheme Chalk \
             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build/dd \
-            -clonedSourcePackagesDirPath build/spm 2>&1 | tee test.log | grep -E "Test Case|error:|XCTAssert|Skipped|TEST" | tail -80
+            -clonedSourcePackagesDirPath build/spm 2>&1 | tee test.log | grep -E "Test Case|error:|XCTAssert|Skipped|TEST|DEBUG" | tail -150
+      - name: Server log
+        if: always()
+        run: cat server/server.log 2>/dev/null | tail -60 || true
       - name: Screenshots
         if: always()
         run: |

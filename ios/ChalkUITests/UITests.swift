@@ -23,6 +23,7 @@ final class EditorUITests: XCTestCase {
         XCTAssertTrue(h2.waitForExistence(timeout: 5))
         h2.tap()
         app.typeText("New heading")
+        dump(app, "after heading")
         XCTAssertTrue(app.textViews["New heading"].exists || app.textViews.containing(NSPredicate(format: "value == 'New heading'")).count > 0
                       || app.textViews.allElementsBoundByIndex.contains { ($0.value as? String) == "New heading" })
 
@@ -57,6 +58,16 @@ final class NotesSyncUITests: XCTestCase {
         let notes = app.textViews.containing(found).firstMatch
         let ok = notes.waitForExistence(timeout: 90) ||
             app.textViews.allElementsBoundByIndex.contains { ($0.value as? String ?? "").contains("Sync check") }
+        if !ok { dump(app, "sync") }
         XCTAssertTrue(ok, "notes from the server never showed up")
+    }
+}
+
+func dump(_ app: XCUIApplication, _ tag: String) {
+    for v in app.textViews.allElementsBoundByIndex {
+        print("DEBUG \(tag) textView: \(String(describing: v.value).prefix(120))")
+    }
+    for t in app.staticTexts.allElementsBoundByIndex.prefix(40) {
+        print("DEBUG \(tag) text: \(t.label.prefix(120))")
     }
 }
