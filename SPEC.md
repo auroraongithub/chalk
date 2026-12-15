@@ -40,11 +40,17 @@ School year > Subject > Term > Class.
 - Model and settings switcher: Whisper model, piece length, silence threshold, language hint. Re-run an old recording with different settings to compare.
 - Logs and server tools: app log, server/sync status, upload queue, force resend, export a class's raw files, the notes prompt that was used.
 
+## Notes format and editor
+- Notes are a block document, Notion-style. Blocks: text, heading 1-4, toggle heading 1-4, bulleted, numbered, to-do, toggle list, quote, callout, code, block equation, divider, 2-5 columns, image (photos/slides). Inline: bold, italic, underline, strikethrough, code, link, inline equation, text and background colours.
+- Stored as Notion-flavored Markdown (`<details>`/toggle headings `{toggle="true"}`, `<callout>`, `<columns>`, `{color="..."}`), so notes port to Notion as they are and stay plain text everywhere else.
+- Digestible by default: the visible layer is short (summary, topic headings with the few points that matter, exam callouts). Explanations, examples, side remarks and the professor's exact quotes sit folded inside toggles. Nothing from the lecture is cut, only folded.
+- The editor (native SwiftUI) works like Notion's: type `/` for the block menu, a format bar for the selection, turn a block into another type, indent/outdent to nest, drag to reorder, tap a toggle to fold/unfold, fold/unfold all. Same editor for the transcript (fix words) and the Study reviewer.
+
 ## Notes
 - Made automatically after End, once the transcript is complete and the phone has internet (queued if offline). A notification says when they're ready.
 - Written in English, with the professor's notable Taglish wording kept in quotes where it carries meaning.
 - Content: what was taught, as an outline; definitions in the professor's terms; worked examples; what was stressed or hinted for exams (Marks plus auto-detected moments where the surrounding talk is real content); announcements and deadlines; `q :: a` flashcards; unclear bits with timestamps.
-- Sent to toybox automatically, filed under the subject. Other connectors (Obsidian folder, Notion) come later.
+- Connectors (toybox, Obsidian folder, Notion) come after the app itself is done.
 
 ## Recording and transcription
 - One continuous recording kept on the phone, compressed audio, and kept after the notes are made (deletable in Settings).
