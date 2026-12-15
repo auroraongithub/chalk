@@ -37,17 +37,19 @@ func raw(_ name: String, _ opts: DecodingOptions) async throws {
         }
     }
 }
-var o = DecodingOptions(task: .transcribe, language: nil, temperature: 0, usePrefillPrompt: true, detectLanguage: true,
-                        skipSpecialTokens: true, withoutTimestamps: false, wordTimestamps: false)
-try await raw("detect, no prompt", o)
-if let tok = kit.tokenizer {
-    o.promptTokens = Array(tok.encode(text: " " + prompt).filter { $0 < tok.specialTokens.specialTokenBegin }.suffix(200))
-    try await raw("detect, prompt", o)
+func opts(_ lang: String?, prompt: String?, prefill: Bool = true) -> DecodingOptions {
+    var o = DecodingOptions(task: .transcribe, language: lang, temperature: 0, usePrefillPrompt: prefill, detectLanguage: lang == nil,
+                            skipSpecialTokens: true, withoutTimestamps: false, wordTimestamps: false)
+    if let prompt, let tok = kit.tokenizer {
+        o.promptTokens = Array(tok.encode(text: " " + prompt).filter { $0 < tok.specialTokens.specialTokenBegin }.suffix(200))
+    }
+    return o
 }
-o.language = "tl"; o.detectLanguage = false
-try await raw("tl, prompt", o)
-o.language = "en"
-try await raw("en, prompt", o)
+let short = "normalization, 1NF, 2NF, ER diagrams"
+try await raw("detect, short prompt", opts(nil, prompt: short))
+try await raw("tl, short prompt", opts("tl", prompt: short))
+try await raw("tl, no prompt", opts("tl", prompt: nil))
+try await raw("detect, long prompt, no prefill", opts(nil, prompt: prompt, prefill: false))
 
 let text = segs.map(\.text).joined(separator: " ").lowercased()
 let words = ["database", "redundancy", "normal", "value", "cell", "bawat", "yung", "diba", "quiz", "ang"]
