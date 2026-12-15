@@ -32,7 +32,7 @@ Build chalk v1 as described in `SPEC.md`, following `CLAUDE.md` (design rules in
 
 ### On the phone
 - [ ] Sean has sideloaded the .ipa with Sideloadly.
-- [ ] A real test recording on the iPhone was transcribed on the device, including with the screen locked, and notes reached toybox.
+- [ ] A real test recording on the iPhone was transcribed on the device, including with the screen locked, and its notes appeared in the app.
 
 ## Not doing
 - No signing in to a Claude account inside the app. Claude.ai sign-in only works in Anthropic's own apps and Claude Code, so the subscription is used through Claude Code signed in on nijika. The notes step is a module, so a store version can switch to an API key later.
