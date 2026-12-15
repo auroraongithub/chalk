@@ -29,7 +29,7 @@ enum Demo {
         "Okay, yung quiz natin next Friday, coverage is ER diagrams up to 2NF.",
     ]
 
-    static func seed(_ ctx: ModelContext) {
+    @MainActor static func seed(_ ctx: ModelContext) {
         UserDefaults.standard.set(screen != "onboarding", forKey: "onboarded")
         let y0 = SchoolYear(name: "2025–2026")
         y0.created = .now.addingTimeInterval(-86400 * 400)
