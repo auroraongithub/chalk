@@ -77,6 +77,47 @@ TOKEN = server_token()
 ENGINE = engines.make(CFG.get("engine") or {"kind": "fake"}, read_secret)
 CONNECTORS = connectors.make_all(CFG.get("connectors") or [], read_secret)
 LOCK = threading.RLock()
+VERSION = "0.1"
+_CS = {"at": 0, "v": None}
+
+
+def claude_status():
+    if time.time() - _CS["at"] > 60 or _CS["v"] is None:
+        try:
+            _CS["v"] = notes_writer.provider(CFG.get("notes") or {}).status()
+        except Exception as e:
+            _CS["v"] = {"ok": False, "detail": type(e).__name__}
+        _CS["at"] = time.time()
+    return _CS["v"]
+
+
+PAIR = os.path.join(DATA, "pair.json")
+_FAILS = []
+
+
+def claim_pair(code):
+    """Trade the one-time code from `chalk.py pair` for the token. 20 wrong tries per 10 min lock it."""
+    now = time.time()
+    _FAILS[:] = [t for t in _FAILS if now - t < 600]
+    if len(_FAILS) >= 20:
+        return None
+    p = jload(PAIR)
+    code = re.sub(r"[^A-Z0-9]", "", code.upper())
+    if p and code and now < p.get("exp", 0) and secrets.compare_digest(code, p.get("code", "")):
+        os.remove(PAIR)
+        return TOKEN
+    _FAILS.append(now)
+    return None
+
+
+def new_pair_code():
+    code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(8))
+    jsave(PAIR, {"code": code, "exp": time.time() + 600})
+    try:
+        os.chmod(PAIR, 0o600)
+    except OSError:
+        pass
+    return code
 WAKE = threading.Event()
 
 # ---------------------------------------------------------------- sessions on disk
@@ -217,10 +258,11 @@ def next_job():
                     k = (m["started"], int(n))
                     if best is None or k < best[0]:
                         best = (k, sid, int(n))
-            if m["state"] == "ending" and not any(c["state"] == "queued" for c in m["chunks"].values()):
+            if (m["state"] == "ending" and not any(c["state"] == "queued" for c in m["chunks"].values())
+                    and len(m["chunks"]) >= int(m.get("expect") or 0)):
                 m["state"] = "notes"
                 save_meta(sid, m)
-                threading.Thread(target=make_notes, args=(sid,), daemon=True).start()
+                make_notes(sid)
         return best
 
 
@@ -267,36 +309,82 @@ def worker():
 # ---------------------------------------------------------------- notes + connectors
 
 
-def transcript_text(sid):
-    lines = []
+def fmt_t(t):
+    t = int(t)
+    return "%d:%02d:%02d" % (t // 3600, t // 60 % 60, t % 60) if t >= 3600 else "%02d:%02d" % (t // 60, t % 60)
+
+
+def transcript_text(sid, marks=True):
+    """The transcript as [mm:ss] lines, with MARK lines where the student flagged a moment."""
+    rows = []
     for x in segs_of(sid):
         for s in x["segs"]:
-            t = int(s["t"])
-            lines.append("[%02d:%02d] %s" % (t // 60, t % 60, s["text"]))
-    return "\n".join(lines)
+            rows.append((s["t"], 1, "[%s] %s" % (fmt_t(s["t"]), s["text"])))
+    if marks:
+        for t in meta(sid).get("marks") or []:
+            rows.append((float(t), 0, "[%s] MARK (the student flagged this moment as important)" % fmt_t(t)))
+    rows.sort()
+    return "\n".join(r[2] for r in rows)
+
+
+def materials(sid):
+    return jload(os.path.join(sdir(sid), "materials.json"), [])
+
+
+def material_text(items):
+    out = []
+    for it in items:
+        where = (" (taken at [%s])" % fmt_t(it["t"])) if it.get("t") is not None else ""
+        out.append("--- %s%s ---\n%s" % (it.get("name") or it.get("kind") or "material", where, it.get("text", "")))
+    return "\n\n".join(out)
+
+
+def save_notes(sid, md):
+    with open(os.path.join(sdir(sid), "notes.md"), "w", encoding="utf-8") as f:
+        f.write(md.strip() + "\n")
+
+
+def job(sid, label, fn, ok_state="ready"):
+    """Run a notes job in the background; the class shows state 'updating' (or 'notes') until it's done."""
+
+    def run():
+        try:
+            md = fn()
+            if not md.strip():
+                raise ValueError("empty reply")
+            save_notes(sid, md)
+            with LOCK:
+                m = meta(sid)
+                m.update(state=ok_state, notes_state="", job="", notes_at=time.time())
+                save_meta(sid, m)
+            if CFG.get("auto_send", True):
+                send(sid, [c.id for c in CONNECTORS if c.auto])
+        except Exception as e:
+            traceback.print_exc()
+            with LOCK:
+                m = meta(sid)
+                had = bool(read_notes(sid))
+                m.update(state="ready" if had else "failed", job="",
+                         notes_state="%s failed: %s: %s" % (label, type(e).__name__, str(e)[:300]))
+                save_meta(sid, m)
+
+    threading.Thread(target=run, daemon=True).start()
 
 
 def make_notes(sid):
     m = meta(sid)
-    try:
-        text = transcript_text(sid)
+    text = transcript_text(sid)
+
+    def fn():
         if not text.strip():
             raise ValueError("nothing was transcribed")
-        md = notes_writer.write(CFG.get("notes") or {}, m, text, read_secret)
-        with open(os.path.join(sdir(sid), "notes.md"), "w", encoding="utf-8") as f:
-            f.write(md)
-        with LOCK:
-            m = meta(sid)
-            m.update(state="ready", notes_state="", notes_at=time.time())
-            save_meta(sid, m)
-        if CFG.get("auto_send", True):
-            send(sid, [c.id for c in CONNECTORS if c.auto])
-    except Exception as e:
-        traceback.print_exc()
-        with LOCK:
-            m = meta(sid)
-            m.update(state="failed", notes_state="%s: %s" % (type(e).__name__, str(e)[:400]))
-            save_meta(sid, m)
+        md = notes_writer.write(CFG.get("notes") or {}, m, text)
+        mats = materials(sid)
+        if mats:
+            md = notes_writer.add_material(CFG.get("notes") or {}, m, md, text, material_text(mats))
+        return md
+
+    job(sid, "notes", fn)
 
 
 def read_notes(sid):
@@ -393,6 +481,15 @@ class H(BaseHTTPRequestHandler):
             return self.reply(404, {"error": "not found"})
         if parts == ["api", "ping"]:
             return self.reply(200, {"ok": True, "app": "chalk", "engine": ENGINE.name})
+        if parts == ["api", "pair"] and method == "POST":
+            try:
+                code = str(self.jbody().get("code") or "")
+            except ValueError:
+                code = ""
+            tok = claim_pair(code)
+            if not tok:
+                return self.reply(403, {"error": "wrong or expired code"})
+            return self.reply(200, {"token": tok})
         if not self.authed():
             return self.reply(401, {"error": "token"})
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -406,6 +503,9 @@ class H(BaseHTTPRequestHandler):
     def api(self, method, p, q):
         if p == ["info"] and method == "GET":
             return self.reply(200, {
+                "app": "chalk",
+                "version": VERSION,
+                "claude": claude_status(),
                 "engine": ENGINE.name,
                 "connectors": [{"id": c.id, "name": c.name, "auto": c.auto} for c in CONNECTORS],
                 "subjects": sorted({meta(s)["subject"] for s in os.listdir(os.path.join(DATA, "sessions"))
@@ -427,6 +527,35 @@ class H(BaseHTTPRequestHandler):
                 m["started"] = float(b["started"])
                 save_meta(m["id"], m)
             return self.reply(200, m)
+        if p == ["study"] and method == "POST":
+            b = self.jbody()
+            ids = [i for i in (b.get("ids") or []) if isinstance(i, str)][:60]
+            if not ids:
+                raise ValueError("pick some classes")
+            classes = [(meta(i), read_notes(i), transcript_text(i)) for i in ids]
+            jid = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
+            jp = os.path.join(DATA, "study", jid + ".json")
+            os.makedirs(os.path.dirname(jp), exist_ok=True)
+            jsave(jp, {"id": jid, "state": "working", "subject": b.get("subject"), "ids": ids})
+
+            def run_study():
+                try:
+                    md = notes_writer.study(CFG.get("notes") or {}, str(b.get("subject") or classes[0][0]["subject"]),
+                                            classes, str(b.get("focus") or ""))
+                    jsave(jp, {"id": jid, "state": "ready", "md": md, "ids": ids, "subject": b.get("subject")})
+                except Exception as e:
+                    traceback.print_exc()
+                    jsave(jp, {"id": jid, "state": "failed", "error": "%s: %s" % (type(e).__name__, str(e)[:300])})
+
+            threading.Thread(target=run_study, daemon=True).start()
+            return self.reply(200, {"id": jid})
+        if len(p) == 2 and p[0] == "study" and method == "GET":
+            if not re.fullmatch(r"[0-9a-f-]{10,40}", p[1]):
+                raise KeyError(p[1])
+            o = jload(os.path.join(DATA, "study", p[1] + ".json"))
+            if o is None:
+                raise KeyError(p[1])
+            return self.reply(200, o)
         if len(p) < 2 or p[0] != "s":
             return self.reply(404, {"error": "not found"})
         sid = p[1]
@@ -473,11 +602,13 @@ class H(BaseHTTPRequestHandler):
             segs = clean_segs(b.get("segs") or [], t0)
             with LOCK:
                 m = meta(sid)
+                fresh = str(n) not in m["chunks"]
                 m["chunks"][str(n)] = {"t0": t0, "dur": dur, "state": "done", "src": "phone", "at": time.time()}
                 m["dur"] = max(m.get("dur") or 0, t0 + dur)
                 with open(os.path.join(sdir(sid), "transcript.jsonl"), "a", encoding="utf-8") as f:
                     f.write(json.dumps({"n": n, "t0": t0, "segs": segs}, ensure_ascii=False) + "\n")
-                if m["state"] in ("ready", "failed") and m.get("notes_state") != "edited":
+                # a late new piece redoes the notes; a fixed piece (transcript correction) doesn't touch them
+                if fresh and m["state"] == "failed":
                     m["state"] = "ending"
                 save_meta(sid, m)
             WAKE.set()
@@ -513,6 +644,62 @@ class H(BaseHTTPRequestHandler):
                 save_meta(sid, m)
             WAKE.set()
             return self.reply(200, {"ok": True})
+        if p[2:] == ["marks"] and method == "POST":
+            b = self.jbody()
+            with LOCK:
+                m = meta(sid)
+                m["marks"] = sorted({round(float(t), 1) for t in (b.get("marks") or [])[:500]})
+                save_meta(sid, m)
+            return self.reply(200, {"ok": True})
+        if p[2:] == ["material"] and method == "POST":
+            b = self.jbody()
+            text = str(b.get("text") or "").strip()
+            if not text:
+                raise ValueError("no text in the material")
+            item = {"id": secrets.token_hex(4), "name": str(b.get("name") or "")[:120], "kind": str(b.get("kind") or "file"),
+                    "t": b.get("t"), "text": text[:200000], "at": time.time()}
+            with LOCK:
+                items = materials(sid) + [item]
+                jsave(os.path.join(sdir(sid), "materials.json"), items)
+                m = meta(sid)
+                ready = m["state"] == "ready" and read_notes(sid)
+                if ready:
+                    m.update(state="updating", job="material")
+                    save_meta(sid, m)
+            if ready:
+                notes, tr = read_notes(sid), transcript_text(sid)
+                job(sid, "material", lambda: notes_writer.add_material(CFG.get("notes") or {}, m, notes, tr,
+                                                                     material_text([item])))
+            return self.reply(200, {"ok": True, "id": item["id"], "updating": bool(ready)})
+        if p[2:] == ["edit"] and method == "POST":
+            req = str(self.jbody().get("request") or "").strip()
+            if not req:
+                raise ValueError("say what to change")
+            with LOCK:
+                m = meta(sid)
+                notes = read_notes(sid)
+                if not notes:
+                    raise ValueError("no notes yet")
+                m.update(state="updating", job="edit")
+                save_meta(sid, m)
+            tr, mats = transcript_text(sid), material_text(materials(sid))
+            job(sid, "edit", lambda: notes_writer.edit(CFG.get("notes") or {}, m, notes, tr, req, mats))
+            return self.reply(200, {"ok": True})
+        if p[2:] == ["ask"] and method == "POST":
+            b = self.jbody()
+            q2 = str(b.get("q") or "").strip()
+            if not q2:
+                raise ValueError("empty question")
+            m = meta(sid)
+            a = notes_writer.ask(CFG.get("notes") or {}, m, read_notes(sid), transcript_text(sid), q2,
+                                 b.get("history") or [])
+            return self.reply(200, {"answer": a})
+        if p[2:] == ["delete"] and method == "POST":
+            with LOCK:
+                trash = os.path.join(DATA, "trash")
+                os.makedirs(trash, exist_ok=True)
+                os.replace(sdir(sid), os.path.join(trash, sid))
+            return self.reply(200, {"ok": True})
         if p[2:] == ["send"] and method == "POST":
             b = self.jbody()
             ids = b.get("to") or [c.id for c in CONNECTORS]
@@ -521,7 +708,7 @@ class H(BaseHTTPRequestHandler):
             b = self.jbody()
             with LOCK:
                 m = meta(sid)
-                for k in ("subject", "title"):
+                for k in ("subject", "title", "term", "year"):
                     if isinstance(b.get(k), str):
                         m[k] = b[k].strip() or m[k]
                 if isinstance(b.get("terms"), list):
@@ -555,4 +742,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:2] == ["pair"]:
+        c = new_pair_code()
+        print("Pairing code (10 min): %s-%s" % (c[:4], c[4:]))
+    else:
+        main()
