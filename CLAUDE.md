@@ -23,7 +23,7 @@ Sean's class recorder: an iPhone app that records a whole in-person lecture (90 
 ## Design rules
 - Look like a stock iPhone app: system components (List, NavigationStack, toolbar, sheets, menus, swipe actions), SF Symbols, system fonts and colors, and the Liquid Glass that iOS 26 applies on its own. No custom theme, gradients, cards, illustrations or decorative flair until Sean asks for it.
 - Never overdesign. Keep screens simple and close to what Apple's own apps (Voice Memos, Notes) do.
-- No subtitles, taglines, slogans, helper one-liners or explanatory prose in the UI. Labels and data only; empty states are a short label at most.
+- Short plain descriptions are fine where they help (a few words, like iOS Settings footers). No slogans, taglines, catchy one-liners or marketing prose.
 - Animations stay native and subtle (default SwiftUI transitions; the live transcript's word fade-in and line moves).
 
 ## Working style

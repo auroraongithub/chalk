@@ -1,0 +1,85 @@
+name: Chalk
+options:
+  bundleIdPrefix: dev.elythria
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+packages:
+  WhisperKit:
+    url: https://github.com/argmaxinc/WhisperKit
+    from: 1.1.1
+targets:
+  Chalk:
+    type: application
+    platform: iOS
+    sources:
+      - path: Chalk
+      - path: Shared
+    dependencies:
+      - package: WhisperKit
+        product: WhisperKit
+      - target: ChalkWidgets
+        embed: true
+    info:
+      path: Chalk/Info.plist
+      properties:
+        CFBundleDisplayName: Chalk
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio, fetch]
+        NSMicrophoneUsageDescription: Chalk records your classes to make notes.
+        NSCameraUsageDescription: Take photos of the board or slides.
+        NSPhotoLibraryUsageDescription: Add photos of slides to your notes.
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationPortraitUpsideDown]
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.elythria.chalk
+            CFBundleURLSchemes: [chalk]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.elythria.chalk
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+  ChalkWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ChalkWidgets
+      - path: Shared
+    info:
+      path: ChalkWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Chalk
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.elythria.chalk.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+schemes:
+  Chalk:
+    build:
+      targets:
+        Chalk: all
+        ChalkWidgets: all
+    run:
+      config: Debug
