@@ -2,6 +2,8 @@
 
 Sean's class recorder: an iPhone app that records a whole in-person lecture (90 min to 2+ h, phone locked and hidden, often plugged in), transcribes Taglish live **on the phone**, and turns it into study notes with his own Claude plan. Personal use first; maybe sold later (freemium), so keep it clean and modular. Owner: Sean (Windows PC, iPhone 16 Pro, Manila time, student at AdDU). Sibling project: toybox.os in `C:\Users\CEJA\Documents\sean-os` (read its CLAUDE.md for nijika, the sync server and the MCP).
 
+**What the app does and every screen: read `SPEC.md` first.**
+
 ## Decisions (2026-12-16)
 - **Transcription runs on the phone** (priority): WhisperKit (Core ML) with a multilingual model (large-v3 turbo class; never the English-only distil models, the lectures are Tagalog/English code-switching). Use `cpuAndNeuralEngine` compute units: iOS blocks GPU work in the background, and the phone is locked during class. This has to be checked on the real phone early. If live transcription can't keep up while locked, the recording is still saved and transcription catches up afterwards. The recording on the phone is always the source of truth.
 - **Native iPhone UI first**: SwiftUI with iOS 26 Liquid Glass (`glassEffect`, glass toolbars/tab bar). Android gets its own native UI later (Compose); don't share UI code.
