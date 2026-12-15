@@ -19,6 +19,12 @@ Sean's class recorder: an iPhone app that records a whole in-person lecture (90 
 - Still to write: `server/engines/` (make(), groq, local faster-whisper, fake), `server/connectors/` (make_all(), toybox via MCP JSON-RPC `tools/call write_page` with mode replace, folder), `server/notes/writer.py` + prompt (claude -p with `--safe-mode --restricted --strict-mcp-config --disable-slash-commands --no-session-persistence --tools ""`, API-key env vars stripped, as in sean-os `server/ai_cli.py`), `server/config.example.json`.
 - Then the SwiftUI app in `ios/` (XcodeGen project.yml, WhisperKit via SPM, model downloaded on first launch), and the CI workflow. A GitHub repo for CI doesn't exist yet: ask Sean before creating or pushing one.
 
+## Design rules
+- Look like a stock iPhone app: system components (List, NavigationStack, toolbar, sheets, menus, swipe actions), SF Symbols, system fonts and colors, and the Liquid Glass that iOS 26 applies on its own. No custom theme, gradients, cards, illustrations or decorative flair until Sean asks for it.
+- Never overdesign. Keep screens simple and close to what Apple's own apps (Voice Memos, Notes) do.
+- No subtitles, taglines, slogans, helper one-liners or explanatory prose in the UI. Labels and data only; empty states are a short label at most.
+- Animations stay native and subtle (default SwiftUI transitions; the live transcript's word fade-in and line moves).
+
 ## Working style
 - Concise replies, prose over bullets. No AI/Claude/Codex mentions in code, commits or branch names. Commits: short lowercase.
 - Show screenshots of finished UI (the iphone MCP can drive his real phone once the app is sideloaded). Show design changes and wait for an ok before pushing.
