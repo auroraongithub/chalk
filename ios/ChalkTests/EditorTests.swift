@@ -151,3 +151,19 @@ final class EditorDocumentTests: XCTestCase {
         XCTAssertEqual(d.markdown, "- b\n- a\n\t- a1\n")
     }
 }
+
+final class RealNotesTests: XCTestCase {
+    func testNotesFromTheServerRoundTrip() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "real-notes", withExtension: "md"))
+        let md = try String(contentsOf: url, encoding: .utf8)
+        let blocks = NotionMD.parse(md)
+        XCTAssertEqual(blocks.first?.kind, .text)
+        XCTAssertTrue(blocks.contains { $0.kind == .callout })
+        let topics = blocks.filter { $0.isHeading && $0.toggle }
+        XCTAssertGreaterThanOrEqual(topics.count, 2)
+        XCTAssertTrue(topics[0].children.contains { $0.kind == .toggle })
+        XCTAssertFalse(blocks.contains { $0.kind == .text && $0.text.hasPrefix("<") }, "an HTML tag was left as text")
+        let once = NotionMD.serialize(blocks)
+        XCTAssertEqual(NotionMD.serialize(NotionMD.parse(once)), once)
+    }
+}

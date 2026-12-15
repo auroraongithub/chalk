@@ -39,7 +39,8 @@ Structure, skipping any part that would be empty:
 1. A 2-3 sentence summary (plain text, no heading).
 2. A callout titled with ⚠️ for exam focus: what the professor stressed (said would be on the exam, repeated,
    "tandaan", "importante", "lalabas"), plus moments flagged with a MARK line in the transcript, only when the talk
-   around them is real content. One line each, with its time like [12:34].
+   around them is real content. One line each, with its time like [12:34]. Write a marked moment as what was said
+   there, ending with "(you marked this)"; never write the word MARK.
 3. "## Topic {toggle="true"}" per topic in the order it was taught. Key terms in bold; definitions in the
    professor's words; worked examples inside a toggle named "Example: ...".
 4. "## Announcements {toggle="true"}" with deadlines, quizzes, requirements and dates as said.
