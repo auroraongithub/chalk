@@ -17,19 +17,29 @@ final class EditorUITests: XCTestCase {
         app.typeText(" Typed here.")
         XCTAssertTrue((summary.value as? String ?? "").contains("Typed here."))
 
-        // Return makes a new row; "/" opens the block menu
-        app.typeText("\n/head")
+        // Return makes a new empty row with the cursor in it
+        app.typeText("\n")
+        let empty = app.textViews.matching(NSPredicate(format: "value == '' OR value == nil")).firstMatch
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        expectation(for: focused, evaluatedWith: empty)
+        waitForExpectations(timeout: 5)
+        dump(app, "after return")
+
+        // "/" opens the block menu; picking Heading 2 turns the row and keeps the cursor there
+        app.typeText("/head")
         let h2 = app.buttons["Heading 2"]
         XCTAssertTrue(h2.waitForExistence(timeout: 5))
         h2.tap()
+        dump(app, "after pick")
         app.typeText("New heading")
         dump(app, "after heading")
-        XCTAssertTrue(app.textViews["New heading"].exists || app.textViews.containing(NSPredicate(format: "value == 'New heading'")).count > 0
-                      || app.textViews.allElementsBoundByIndex.contains { ($0.value as? String) == "New heading" })
+        let values = { app.textViews.allElementsBoundByIndex.map { $0.value as? String ?? "" } }
+        XCTAssertTrue(values().contains("New heading"), "typed heading not in its own row")
+        XCTAssertFalse(values().contains { $0.contains("/head") }, "slash query left behind")
 
         // undo takes the typing back
         app.buttons["Undo"].tap()
-        XCTAssertFalse(app.textViews.allElementsBoundByIndex.contains { ($0.value as? String) == "New heading" })
+        XCTAssertFalse(values().contains("New heading"))
 
         // a folded topic opens
         let topic = app.buttons["Show"].firstMatch
@@ -65,7 +75,8 @@ final class NotesSyncUITests: XCTestCase {
 
 func dump(_ app: XCUIApplication, _ tag: String) {
     for v in app.textViews.allElementsBoundByIndex {
-        print("DEBUG \(tag) textView: \(String(describing: v.value).prefix(120))")
+        let f = (v.value(forKey: "hasKeyboardFocus") as? Bool) == true ? " [focus]" : ""
+        print("DEBUG \(tag) textView\(f): \(String(describing: v.value).prefix(60))")
     }
     for t in app.staticTexts.allElementsBoundByIndex.prefix(40) {
         print("DEBUG \(tag) text: \(t.label.prefix(120))")

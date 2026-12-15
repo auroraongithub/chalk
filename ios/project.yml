@@ -43,6 +43,7 @@ targets:
         NSPhotoLibraryUsageDescription: Add photos of slides to your notes.
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: true
+        NSLocalNetworkUsageDescription: Chalk sends transcripts to your computer to make notes.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

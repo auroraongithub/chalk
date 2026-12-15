@@ -17,9 +17,15 @@ enum NotesLink {
         set { UserDefaults.standard.set(newValue, forKey: goodKey) }
     }
 
+    /// UI tests run an unsigned build, where the keychain isn't available; the token is passed at launch instead.
+    nonisolated(unsafe) private static var testToken: String? = Demo.e2e ? Demo.arg("-token") : nil
+
     static var token: String? {
-        get { Keychain.get("notes-token") }
-        set { if let v = newValue { Keychain.set("notes-token", v) } else { Keychain.remove("notes-token") } }
+        get { testToken ?? Keychain.get("notes-token") }
+        set {
+            if Demo.e2e { testToken = newValue; return }
+            if let v = newValue { Keychain.set("notes-token", v) } else { Keychain.remove("notes-token") }
+        }
     }
 
     static var isLinked: Bool { Demo.isOn ? Demo.screen != "onboarding" : (!urls.isEmpty && token != nil) }
@@ -179,7 +185,8 @@ enum Keychain {
         var q = query(key)
         q[kSecValueData as String] = Data(value.utf8)
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(q as CFDictionary, nil)
+        let st = SecItemAdd(q as CFDictionary, nil)
+        if st != errSecSuccess { Log.add("keychain save failed: \(st)") }
     }
 
     static func remove(_ key: String) {
