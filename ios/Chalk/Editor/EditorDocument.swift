@@ -49,7 +49,7 @@ final class EditorDocument {
 
     // MARK: tree <-> rows
 
-    static func flatten(_ blocks: [Block], depth: Int = 0) -> [Row] {
+    nonisolated static func flatten(_ blocks: [Block], depth: Int = 0) -> [Row] {
         var out: [Row] = []
         for b in blocks {
             out.append(Row(kind: b.kind, text: b.text, depth: depth, checked: b.checked, toggle: b.toggle, color: b.color,
@@ -59,12 +59,12 @@ final class EditorDocument {
         return out
     }
 
-    static func tree(_ rows: [Row]) -> [Block] {
+    nonisolated static func tree(_ rows: [Row]) -> [Block] {
         var i = 0
         return build(rows, &i, depth: 0)
     }
 
-    private static func build(_ rows: [Row], _ i: inout Int, depth: Int) -> [Block] {
+    nonisolated private static func build(_ rows: [Row], _ i: inout Int, depth: Int) -> [Block] {
         var out: [Block] = []
         while i < rows.count {
             let r = rows[i]
