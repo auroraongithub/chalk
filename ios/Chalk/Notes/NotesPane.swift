@@ -14,7 +14,8 @@ struct NotesPane: View {
     var body: some View {
         Group {
             if let doc {
-                NotesEditor(doc: doc)
+                // read-only while the computer is rewriting them, so nothing typed gets lost
+                NotesEditor(doc: doc, readOnly: [.updating, .waiting, .writing].contains(state.phase))
                     .safeAreaInset(edge: .top) { banner }
             } else if !linked {
                 ContentUnavailableView {

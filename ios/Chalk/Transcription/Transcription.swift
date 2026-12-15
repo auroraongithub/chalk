@@ -62,6 +62,7 @@ final class ModelStore {
             let rel = url.path.replacingOccurrences(of: URL.documentsDirectory.path + "/", with: "")
             UserDefaults.standard.set(rel, forKey: "model-folder-" + name)
             phase = .ready
+            TranscriptionService.shared.resume()
             Log.add("model downloaded: \(name)")
         } catch {
             phase = .failed(error.localizedDescription)

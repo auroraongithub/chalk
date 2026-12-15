@@ -74,7 +74,11 @@ enum NotionMD {
                 continue
             }
             let line = strip(raw, level).trimmingCharacters(in: .whitespaces)
-            if isClosing(line) { break }
+            if isClosing(line) {
+                // a closing tag with nothing open at the top level: skip it rather than drop the rest
+                if level == 0 { i += 1; continue }
+                break
+            }
             i += 1
             out.append(parseOne(line, lines, &i, level: level))
         }
@@ -193,6 +197,10 @@ enum NotionMD {
             b.url = String(m.2)
             return b
         }
+        if line.hasPrefix("\\"), let next = line.dropFirst().first, "#->+0123456789".contains(next) {
+            // an escaped block marker: plain text that only looks like a list, heading or tag
+            return make(.text, String(line.dropFirst()))
+        }
         return make(.text, line)
     }
 
@@ -236,14 +244,14 @@ enum NotionMD {
             }
             number = b.kind == .numbered ? number + 1 : 0
             switch b.kind {
-            case .text: out.append(pad + b.text + attrs(b))
+            case .text: out.append(pad + escapeText(oneLine(b.text)) + attrs(b))
             case .h1, .h2, .h3, .h4:
                 let n = ["h1": 1, "h2": 2, "h3": 3, "h4": 4][b.kind.rawValue]!
                 out.append(pad + String(repeating: "#", count: n) + " " + b.text + attrs(b, toggle: b.toggle))
-            case .bullet: out.append(pad + "- " + b.text + attrs(b))
-            case .numbered: out.append(pad + "\(number). " + b.text + attrs(b))
-            case .todo: out.append(pad + "- [\(b.checked ? "x" : " ")] " + b.text + attrs(b))
-            case .quote: out.append(pad + "> " + b.text + attrs(b))
+            case .bullet: out.append(pad + "- " + oneLine(b.text) + attrs(b))
+            case .numbered: out.append(pad + "\(number). " + oneLine(b.text) + attrs(b))
+            case .todo: out.append(pad + "- [\(b.checked ? "x" : " ")] " + oneLine(b.text) + attrs(b))
+            case .quote: out.append(pad + "> " + oneLine(b.text) + attrs(b))
             case .divider: out.append(pad + "---")
             case .empty: out.append(pad + "<empty-block/>")
             case .image: out.append(pad + "![\(b.text)](\(b.url ?? ""))")
@@ -282,6 +290,18 @@ enum NotionMD {
             }
             write(b.children, level: level + 1, into: &out)
         }
+    }
+
+    /// Rows other than code and equations are one line in Markdown.
+    private static func oneLine(_ s: String) -> String {
+        s.contains("\n") ? s.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: " ") : s
+    }
+
+    /// Text that would read back as another block gets a leading backslash.
+    private static func escapeText(_ s: String) -> String {
+        // `, $, *, [ and < at the start are already escaped by the inline format
+        let looksLikeBlock = s.firstMatch(of: /^(#{1,4} |[-+] |[-+]$|\d+[.)] |> |>$|---$)/) != nil
+        return looksLikeBlock ? "\\" + s : s
     }
 
     private static func isListy(_ b: Block) -> Bool { [.bullet, .numbered, .todo].contains(b.kind) }

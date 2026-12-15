@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SwiftData
+import UIKit
 
 /// Transcribes pieces one at a time, in order, for any class (live, or catching up afterwards).
 /// A piece waits on disk as pieces/<n>.wav until it's done, so nothing is lost if the app is closed.
@@ -26,6 +27,7 @@ final class TranscriptionService {
     var disabled = false
 
     private var running = false
+    private var failures: [Job: Int] = [:]
 
     func enqueue(_ lecture: String, _ n: Int) {
         let j = Job(lecture: lecture, n: n)
@@ -37,6 +39,9 @@ final class TranscriptionService {
     func resume() {
         guard let context else { return }
         let all = (try? context.fetch(FetchDescriptor<Lecture>())) ?? []
+        for l in all where l.state == .recording && RecordingSession.shared.lecture?.id != l.id {
+            Recovery.recover(l)
+        }
         for l in all where l.state != .done || l.piecesDone < l.pieces {
             let f = LectureFiles(id: l.id)
             for p in f.loadPieces() where !p.done && FileManager.default.fileExists(atPath: f.pieceURL(p.n).path) {
@@ -58,9 +63,19 @@ final class TranscriptionService {
     }
 
     private func loop() async {
-        defer { running = false }
+        // keep going for a while if the app goes to the background after End
+        let bg = UIApplication.shared.beginBackgroundTask(withName: "transcribe")
+        defer {
+            running = false
+            if bg != .invalid { UIApplication.shared.endBackgroundTask(bg) }
+        }
         while !queue.isEmpty {
-            queue.sort { ($0.lecture, $0.n) < ($1.lecture, $1.n) }
+            // the class being recorded goes first, then older pieces in order
+            let live = RecordingSession.shared.lecture?.id
+            queue.sort { a, b in
+                if (a.lecture == live) != (b.lecture == live) { return a.lecture == live }
+                return (a.lecture, a.n) < (b.lecture, b.n)
+            }
             let job = queue.removeFirst()
             working = job
             let ok = await run(job)
@@ -124,22 +139,32 @@ final class TranscriptionService {
         } catch {
             Log.add("piece \(job.n) failed: \(error)")
             self.error = error.localizedDescription
-            mark(job, lines: [], files: files)
+            let tries = failures[job, default: 0] + 1
+            failures[job] = tries
+            if tries < 3 {
+                queue.append(job)  // try again after the others
+            } else {
+                // give up for now, but keep the audio so Transcribe Again or a later launch can retry
+                mark(job, lines: [], files: files, keepAudio: true)
+            }
             return true
         }
     }
 
-    private func mark(_ job: Job, lines: [Line], files: LectureFiles) {
+    private func mark(_ job: Job, lines: [Line], files: LectureFiles, keepAudio: Bool = false) {
         var pieces = files.loadPieces()
         if let i = pieces.firstIndex(where: { $0.n == job.n }) {
             pieces[i].lines = lines
             pieces[i].done = true
         }
         files.savePieces(pieces)
-        if !Tuning.keepPieces { try? FileManager.default.removeItem(at: files.pieceURL(job.n)) }
+        // while recording, the piece's audio stays until the full recording is safely closed at End
+        let recording = lecture(job.lecture)?.state == .recording
+        if !Tuning.keepPieces && !keepAudio && !recording { try? FileManager.default.removeItem(at: files.pieceURL(job.n)) }
         if let l = lecture(job.lecture) {
             l.piecesDone = pieces.filter(\.done).count
-            if l.state == .transcribing && pending(job.lecture) == 0 && queue.allSatisfy({ $0.lecture != job.lecture }) {
+            // this job is still `working`, so look only at what's left in the queue
+            if l.state == .transcribing && !queue.contains(where: { $0.lecture == job.lecture }) {
                 l.state = .done
                 if !NotesLink.isLinked { Notify.transcriptReady(l) }
             }

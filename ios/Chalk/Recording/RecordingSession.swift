@@ -24,6 +24,7 @@ final class RecordingSession {
     private var askedOver = false
     private var silenceTimer: Timer?
     private var levelAvg: Float = 0
+    private var floor: Float = 0.003
     private var lastLevelUI: Date = .distantPast
 
     private(set) var demoMode = false
@@ -61,7 +62,11 @@ final class RecordingSession {
             Task { @MainActor in self?.gotLevel(rms) }
         }
         rec.onInterrupted = { [weak self] on in
-            Task { @MainActor in self?.interrupted = on }
+            Task { @MainActor in
+                guard let self, self.interrupted != on else { return }
+                self.interrupted = on
+                self.updateActivity()
+            }
         }
         try rec.start(writingTo: files.audio)
         recorder = rec
@@ -87,12 +92,17 @@ final class RecordingSession {
             pieces.append(Piece(n: n, t0: t0, dur: dur, lines: [], done: false))
             files.savePieces(pieces)
         }
-        if let l = lecture, l.id == id {
+        if let l = find(id) {
             l.pieces = max(l.pieces, n + 1)
             l.duration = max(l.duration, t0 + dur)
             try? context?.save()
         }
         TranscriptionService.shared.enqueue(id, n)
+    }
+
+    private func find(_ id: String) -> Lecture? {
+        if let l = lecture, l.id == id { return l }
+        return try? context?.fetch(FetchDescriptor<Lecture>(predicate: #Predicate { $0.id == id })).first
     }
 
     func pieceDone(_ id: String, lines new: [Line]) {
@@ -103,7 +113,9 @@ final class RecordingSession {
 
     private func gotLevel(_ rms: Float) {
         levelAvg = levelAvg * 0.9 + rms * 0.1
-        if rms > 0.02 { lastVoice = .now; askedOver = false }
+        // voice is measured against the room's own noise floor, so a phone far from the speaker still counts
+        floor = max(0.0005, min(floor * 1.0005, max(rms, 0.0005)))
+        if rms > max(0.004, floor * 3) { lastVoice = .now; askedOver = false }
         if Date().timeIntervalSince(lastLevelUI) > 0.1 {
             level = min(1, rms * 8)
             lastLevelUI = .now
@@ -112,7 +124,8 @@ final class RecordingSession {
 
     func mark() {
         guard let l = lecture else { return }
-        let t = Date().timeIntervalSince(l.started)
+        // audio time, so marks line up with the transcript even after a call paused the recording
+        let t = recorder?.elapsed ?? Date().timeIntervalSince(l.started)
         l.marks.append((t * 10).rounded() / 10)
         try? context?.save()
         updateActivity()
@@ -120,6 +133,7 @@ final class RecordingSession {
 
     private func checkSilence() {
         guard isRecording else { return }
+        recorder?.ensureRunning()
         let quiet = Date().timeIntervalSince(lastVoice) / 60
         if quiet >= Tuning.silenceStopMinutes {
             Log.add("stopped after \(Int(quiet)) min of silence")
@@ -133,12 +147,23 @@ final class RecordingSession {
     func end(trimTo: Date? = nil) {
         if demoMode { demoMode = false; lecture = nil; lines = []; return }
         guard let rec = recorder, let l = lecture else { return }
-        rec.stop()
+        // the last piece is handled here, before the class's state is worked out
+        if let p = rec.stop() {
+            let files = LectureFiles(id: l.id)
+            try? Wav.write(p.samples, to: files.pieceURL(p.n))
+            newPiece(l.id, n: p.n, t0: p.t0, dur: Double(p.samples.count) / Recorder.rate)
+        }
         recorder = nil
+        // the full recording is closed now, so transcribed pieces' audio can go
+        if !Tuning.keepPieces {
+            for p in LectureFiles(id: l.id).loadPieces() where p.done {
+                try? FileManager.default.removeItem(at: LectureFiles(id: l.id).pieceURL(p.n))
+            }
+        }
         silenceTimer?.invalidate()
         silenceTimer = nil
         MarkCenter.shared.handler = nil
-        if let trimTo { l.duration = min(l.duration, max(0, trimTo.timeIntervalSince(l.started))) }
+        if let trimTo { l.duration = min(l.duration, max(0, l.duration - Date().timeIntervalSince(trimTo))) }
         l.state = TranscriptionService.shared.pending(l.id) > 0 ? .transcribing : .done
         try? context?.save()
         endActivity()

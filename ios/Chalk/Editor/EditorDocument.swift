@@ -161,8 +161,15 @@ final class EditorDocument {
 
     // MARK: editing
 
+    private var typingRow: UUID?
+    private var typingAt: Date = .distantPast
+
     func setText(_ id: UUID, _ text: String) {
         guard let i = index(id), rows[i].text != text else { return }
+        // one undo step per burst of typing in a row
+        if typingRow != id || Date().timeIntervalSince(typingAt) > 2 { snapshot() }
+        typingRow = id
+        typingAt = .now
         rows[i].text = text
         changed()
     }
@@ -170,6 +177,26 @@ final class EditorDocument {
     func requestFocus(_ id: UUID, cursor: Int = Int.max) {
         token += 1
         focus = (id, cursor, token)
+    }
+
+    /// Pasted text with several lines: each line becomes its own row of the same kind.
+    func paste(_ id: UUID, before: String, lines: [String], after: String) {
+        guard let i = index(id), let first = lines.first else { return }
+        snapshot()
+        rows[i].text = before + first
+        var at = i + 1
+        var last = rows[i].id
+        for (k, l) in lines.dropFirst().enumerated() {
+            let isLast = k == lines.count - 2
+            let r = Row(kind: continuing(rows[i].kind), text: l + (isLast ? after : ""), depth: rows[i].depth)
+            rows.insert(r, at: at)
+            at += 1
+            last = r.id
+        }
+        if lines.count == 1 { rows[i].text += after }
+        changed()
+        let lastText = lines.count == 1 ? before + first : lines.last!
+        requestFocus(last, cursor: (lastText as NSString).length)
     }
 
     /// Return key: the text after the cursor moves into a new row below.

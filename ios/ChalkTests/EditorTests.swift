@@ -167,3 +167,43 @@ final class RealNotesTests: XCTestCase {
         XCTAssertEqual(NotionMD.serialize(NotionMD.parse(once)), once)
     }
 }
+
+final class EditorFixTests: XCTestCase {
+    func testTextThatLooksLikeABlockStaysText() {
+        for t in ["1984. Orwell wrote it", "- not a list", "> not a quote", "# not a heading", "---", "\\*\\*\\*"] {
+            let md = NotionMD.serialize([Block(kind: .text, text: t)])
+            let back = NotionMD.parse(md)
+            XCTAssertEqual(back.count, 1, t)
+            XCTAssertEqual(back.first?.kind, .text, t)
+            XCTAssertEqual(back.first?.text, t, t)
+        }
+    }
+
+    func testStrayClosingTagDoesNotDropTheRest() {
+        let b = NotionMD.parse("one\n</details>\ntwo\n")
+        XCTAssertEqual(b.map(\.text), ["one", "two"])
+    }
+
+    func testNewlinesInARowStayInsideItsToggle() {
+        var t = Block(kind: .toggle, text: "T")
+        t.children = [Block(kind: .text, text: "a\nb")]
+        let back = NotionMD.parse(NotionMD.serialize([t, Block(kind: .text, text: "after")]))
+        XCTAssertEqual(back.count, 2)
+        XCTAssertEqual(back[0].children.first?.text, "a b")
+    }
+
+    @MainActor
+    func testPasteMakesRows() {
+        let d = EditorDocument(markdown: "- x\n")
+        d.paste(d.rows[0].id, before: "x", lines: ["1", "2", "3"], after: "!")
+        XCTAssertEqual(d.markdown, "- x1\n- 2\n- 3!\n")
+    }
+
+    @MainActor
+    func testUndoTyping() {
+        let d = EditorDocument(markdown: "hello\n")
+        d.setText(d.rows[0].id, "hello world")
+        d.undo()
+        XCTAssertEqual(d.markdown, "hello\n")
+    }
+}

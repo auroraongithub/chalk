@@ -112,6 +112,7 @@ struct LectureView: View {
                         }
                     }
                     Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                        .disabled(RecordingSession.shared.lecture?.id == l.id)
                 } label: {
                     Image(systemName: "ellipsis")
                 }
@@ -122,7 +123,7 @@ struct LectureView: View {
                 } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                 }
-                .disabled(!FileManager.default.fileExists(atPath: LectureFiles(id: id).audio.path))
+                .disabled(!FileManager.default.fileExists(atPath: LectureFiles(id: id).audio.path) || player.blocked)
             }
             ToolbarItem(placement: .bottomBar) {
                 Scrubber(player: player, duration: max(l.duration, player.duration), file: LectureFiles(id: id).audio)
@@ -366,7 +367,11 @@ final class AudioPlayer {
     var isPlaying = false
     var duration: Double { player?.duration ?? 0 }
 
+    /// Playing switches the audio session to playback, which would stop a class being recorded.
+    var blocked: Bool { RecordingSession.shared.isRecording }
+
     func play(_ u: URL, at t: Double) {
+        guard !blocked else { return }
         do {
             if url != u || player == nil {
                 try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)

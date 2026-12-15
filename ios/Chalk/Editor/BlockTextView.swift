@@ -105,8 +105,23 @@ struct BlockTextView: UIViewRepresentable {
 
         func textView(_ v: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             let kind = parent.row.kind
+            if text.count > 1 && text.contains("\n") && kind != .code && kind != .equation {
+                let a = v.attributedText ?? NSAttributedString()
+                let before = InlineMD.serialize(a.attributedSubstring(from: NSRange(location: 0, length: range.location)))
+                let afterStart = range.location + range.length
+                let after = InlineMD.serialize(a.attributedSubstring(from: NSRange(location: afterStart, length: a.length - afterStart)))
+                let lines = text.replacingOccurrences(of: "\r", with: "").components(separatedBy: "\n")
+                    .map { InlineMD.serialize(NSAttributedString(string: $0)) }
+                parent.doc.paste(parent.row.id, before: before, lines: lines, after: after)
+                return false
+            }
             if text == "\n" && kind != .code && kind != .equation {
-                if slashAt != nil { return false }
+                if slashAt != nil {
+                    // Return closes the block menu
+                    slashAt = nil
+                    parent.onSlash(parent.row.id, nil)
+                    return false
+                }
                 let a = v.attributedText ?? NSAttributedString()
                 let before = a.attributedSubstring(from: NSRange(location: 0, length: range.location))
                 let afterStart = range.location + range.length
@@ -118,7 +133,9 @@ struct BlockTextView: UIViewRepresentable {
                 parent.doc.backspaceAtStart(parent.row.id)
                 return false
             }
-            if text == "/" {
+            let prev = range.location == 0 ? " " : (v.text as NSString).substring(with: NSRange(location: range.location - 1, length: 1))
+            if text == "/" && prev.trimmingCharacters(in: .whitespaces).isEmpty && kind != .code && kind != .equation {
+                // only at the start of a row or after a space, so "input/output" stays plain typing
                 slashAt = range.location
                 parent.onSlash(parent.row.id, "")
             }
@@ -164,7 +181,10 @@ struct BlockTextView: UIViewRepresentable {
             if r.length == 0 {
                 var t = v.typingAttributes
                 if t[key] != nil { t[key] = nil } else { t[key] = value }
-                v.typingAttributes = t
+                // show the format right away: style a sample character with the new marks
+                let sample = NSMutableAttributedString(string: " ", attributes: t)
+                InlineMD.style(sample, font: parent.font, color: parent.color)
+                v.typingAttributes = sample.attributes(at: 0, effectiveRange: nil)
                 return
             }
             let m = NSMutableAttributedString(attributedString: v.attributedText)

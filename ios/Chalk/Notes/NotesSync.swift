@@ -91,57 +91,61 @@ final class NotesSync {
         try? context?.fetch(FetchDescriptor<Lecture>(predicate: #Predicate { $0.id == id })).first
     }
 
+    /// Loads, changes and saves a class's sync state in one go, so a slow push never writes back an old copy.
+    private func update(_ id: String, _ f: (inout SyncState) -> Void) {
+        let files = LectureFiles(id: id)
+        var s = files.loadSync()
+        f(&s)
+        files.saveSync(s)
+    }
+
     private func push(_ id: String) async {
         guard let api = NotesAPI.current, let l = lecture(id) else { return }
         let files = LectureFiles(id: id)
-        var s = files.loadSync()
         do {
-            if !s.created {
+            if !files.loadSync().created {
                 var body: [String: Any] = ["id": id, "subject": l.subject?.name ?? "Class", "title": l.title,
                                            "started": l.started.timeIntervalSince1970]
                 if let t = l.term?.name { body["term"] = t }
                 _ = try await api.json("POST", "s", body: body)
                 _ = try? await api.json("POST", "s/\(id)/meta", body: ["term": l.term?.name ?? "", "year": l.term?.subject?.year?.name ?? "",
                                                                        "terms": l.subject?.words ?? []])
-                s.created = true
-                files.saveSync(s)
+                update(id) { $0.created = true }
             }
             // transcript pieces, including empty ones, so the computer knows how many to wait for
             for p in files.loadPieces() where p.done {
                 let h = Self.hash(p.lines.map { "\($0.t)|\($0.text)" }.joined(separator: "\n"))
-                if s.sent[String(p.n)] == h { continue }
+                if files.loadSync().sent[String(p.n)] == h { continue }
                 let segs: [[String: Any]] = p.lines.map { ["start": $0.t - p.t0, "end": $0.e - p.t0, "text": $0.text] }
                 _ = try await api.json("PUT", "s/\(id)/text/\(p.n)", body: ["t0": p.t0, "dur": p.dur, "segs": segs])
-                s.sent[String(p.n)] = h
-                files.saveSync(s)
+                update(id) { $0.sent[String(p.n)] = h }
             }
-            if s.marks != l.marks {
-                _ = try await api.json("POST", "s/\(id)/marks", body: ["marks": l.marks])
-                s.marks = l.marks
-                files.saveSync(s)
+            let marks = l.marks
+            if files.loadSync().marks != marks {
+                _ = try await api.json("POST", "s/\(id)/marks", body: ["marks": marks])
+                update(id) { $0.marks = marks }
             }
-            if !s.ended && l.state == .done {
+            if !files.loadSync().ended && l.state == .done {
                 _ = try await api.json("POST", "s/\(id)/end", body: ["pieces": l.pieces])
-                s.ended = true
-                s.phase = .waiting
-                files.saveSync(s)
+                update(id) { $0.ended = true; $0.phase = .waiting }
                 bump(id)
             }
-            while let m = s.pendingMaterials.first {
+            while let m = files.loadSync().pendingMaterials.first {
                 var body: [String: Any] = ["name": m.name, "kind": m.kind, "text": m.text]
                 if let t = m.t { body["t"] = t }
                 let r = try await api.json("POST", "s/\(id)/material", body: body)
-                s.pendingMaterials.removeFirst()
-                if r["updating"] as? Bool == true { s.phase = .updating }
-                files.saveSync(s)
+                update(id) { s in
+                    if let i = s.pendingMaterials.firstIndex(of: m) { s.pendingMaterials.remove(at: i) }
+                    if r["updating"] as? Bool == true { s.phase = .updating }
+                }
                 bump(id)
             }
-            if s.dirty, let md = files.notes {
+            if files.loadSync().dirty, let md = files.notes {
                 _ = try await api.raw("PUT", "s/\(id)/notes", body: Data(md.utf8), contentType: "text/markdown")
-                s.dirty = false
-                files.saveSync(s)
+                // only clean if nothing was typed while it was sending
+                update(id) { s in if files.notes == md { s.dirty = false } }
             }
-            if s.error != nil && s.phase != .failed { s.error = nil; files.saveSync(s) }
+            update(id) { s in if s.error != nil && s.phase != .failed { s.error = nil } }
         } catch {
             Log.add("sync \(id): \(error.localizedDescription)")
         }

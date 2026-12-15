@@ -16,7 +16,7 @@ final class Recorder {
     var onLevel: ((Float) -> Void)?
     var onInterrupted: ((Bool) -> Void)?
 
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()
     private var file: AVAudioFile?
     private var converter: AVAudioConverter?
     private let outFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Recorder.rate, channels: 1,
@@ -37,20 +37,13 @@ final class Recorder {
         try session.setCategory(.record, mode: .default)
         try session.setActive(true)
 
-        let exists = FileManager.default.fileExists(atPath: url.path)
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatMPEG4AAC,
             AVSampleRateKey: Recorder.rate,
             AVNumberOfChannelsKey: 1,
             AVEncoderBitRateKey: 32000,
         ]
-        if exists {
-            // resumed after a crash or restart: keep the old audio, add the rest after it
-            let tmp = url.deletingLastPathComponent().appending(path: "audio-\(Int(Date().timeIntervalSince1970)).m4a")
-            file = try AVAudioFile(forWriting: tmp, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
-        } else {
-            file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
-        }
+        file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
 
         try installTap()
         engine.prepare()
@@ -101,19 +94,41 @@ final class Recorder {
         }
     }
 
-    /// Stops and hands over the last piece.
-    func stop() {
-        guard running else { return }
+    /// Stops, closes the audio file, and returns the last piece for the caller to handle right away.
+    func stop() -> Chunker.Out? {
+        guard running else { return nil }
         running = false
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
-        queue.sync {
-            if let p = chunker.flush() { onPiece?(p.n, p.t0, p.samples) }
+        let last = queue.sync {
+            let p = chunker.flush()
             file = nil
+            return p
         }
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        return last
+    }
+
+    /// Restarts capture if it stopped (after an interruption, a route change or a media reset). Returns false if it can't.
+    @discardableResult
+    func ensureRunning() -> Bool {
+        guard running else { return false }
+        if engine.isRunning { return true }
+        do {
+            try AVAudioSession.sharedInstance().setActive(true)
+            try installTap()
+            engine.prepare()
+            try engine.start()
+            onInterrupted?(false)
+            Log.add("capture restarted")
+            return true
+        } catch {
+            Log.add("capture restart failed: \(error.localizedDescription)")
+            onInterrupted?(true)
+            return false
+        }
     }
 
     private func observe() {
@@ -125,9 +140,7 @@ final class Recorder {
             if type == .began {
                 self.onInterrupted?(true)
             } else {
-                try? AVAudioSession.sharedInstance().setActive(true)
-                if !self.engine.isRunning { try? self.engine.start() }
-                self.onInterrupted?(false)
+                self.ensureRunning()
             }
         })
         observers.append(nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) {
@@ -135,8 +148,16 @@ final class Recorder {
             // a headset was plugged in or the route changed: restart on the new input
             guard let self, self.running else { return }
             self.engine.stop()
-            try? self.installTap()
-            try? self.engine.start()
+            self.ensureRunning()
+        })
+        observers.append(nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) {
+            [weak self] _ in
+            // the audio system restarted: the old engine is gone, build a new one
+            guard let self, self.running else { return }
+            Log.add("media services reset")
+            self.engine = AVAudioEngine()
+            try? AVAudioSession.sharedInstance().setCategory(.record, mode: .default)
+            self.ensureRunning()
         })
     }
 }

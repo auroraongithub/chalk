@@ -27,7 +27,7 @@ struct ChalkApp: App {
         WindowGroup {
             RootView()
                 .onAppear {
-                    if !Demo.isOn { TranscriptionService.shared.resume() }
+                    if !Demo.isOn { Recovery.endStaleActivities(); TranscriptionService.shared.resume() }
                 }
                 .onChange(of: phase) {
                     if phase == .active && !Demo.isOn {

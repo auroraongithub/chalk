@@ -131,7 +131,7 @@ struct SubjectView: View {
             }
             .confirmationDialog("Delete \(selection.count) classes?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
-                    for l in s.lectures where selection.contains(l.id) {
+                    for l in s.lectures where selection.contains(l.id) && RecordingSession.shared.lecture?.id != l.id {
                         LectureFiles(id: l.id).delete()
                         ctx.delete(l)
                     }
