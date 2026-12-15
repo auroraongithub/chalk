@@ -1,0 +1,233 @@
+import SwiftData
+import SwiftUI
+
+enum Route: Hashable {
+    case subject(String)
+    case lecture(String)
+}
+
+struct HomeView: View {
+    @Environment(\.modelContext) private var ctx
+    @Query(sort: \SchoolYear.created, order: .reverse) private var years: [SchoolYear]
+    @Query(sort: \Lecture.started, order: .reverse) private var lectures: [Lecture]
+    @State private var path: [Route] = []
+    @State private var search = ""
+    @State private var showStart = false
+    @State private var showSettings = false
+    @State private var showLive = false
+    @State private var collapsed: Set<String> = []
+    @State private var session = RecordingSession.shared
+    @State private var router = AppRouter.shared
+    @State private var newYear = false
+    @State private var yearName = ""
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            List {
+                if search.isEmpty {
+                    if session.isRecording, let l = session.lecture {
+                        Section {
+                            Button { showLive = true } label: { RecordingRow(lecture: l) }
+                        }
+                    }
+                    ForEach(years) { year in
+                        Section(isExpanded: expanded(year)) {
+                            let subs = year.subjects.sorted { $0.lastUsed > $1.lastUsed }
+                            ForEach(subs) { s in
+                                NavigationLink(value: Route.subject(s.persistentModelID.storeID)) {
+                                    LabeledContent(s.name, value: "\(s.lectures.count)")
+                                }
+                                .contextMenu { moveMenu(s) }
+                            }
+                            if subs.isEmpty {
+                                Text("No subjects").foregroundStyle(.secondary)
+                            }
+                        } header: {
+                            Text(year.name)
+                        }
+                    }
+                } else {
+                    SearchResults(query: search, lectures: lectures)
+                }
+            }
+            .listStyle(.sidebar)
+            .navigationTitle("Chalk")
+            .searchable(text: $search, prompt: "Classes, transcripts")
+            .navigationDestination(for: Route.self) { r in
+                switch r {
+                case .subject(let id): SubjectView(storeID: id)
+                case .lecture(let id): LectureView(id: id)
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("New school year", systemImage: "calendar.badge.plus") { newYear = true }
+                        Button("Settings", systemImage: "gearshape") { showSettings = true }
+                    } label: {
+                        Image(systemName: "gearshape")
+                    } primaryAction: {
+                        showSettings = true
+                    }
+                }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) {
+                    Button {
+                        if session.isRecording { showLive = true } else { showStart = true }
+                    } label: {
+                        Image(systemName: session.isRecording ? "waveform" : "plus")
+                    }
+                    .buttonStyle(.glassProminent)
+                    .accessibilityLabel(session.isRecording ? "Recording" : "New recording")
+                }
+            }
+            .sheet(isPresented: $showStart) {
+                StartSheet { lecture in
+                    showStart = false
+                    showLive = true
+                }
+                .presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $showSettings) { SettingsView() }
+            .fullScreenCover(isPresented: $showLive) { LiveView() }
+            .alert("New school year", isPresented: $newYear) {
+                TextField("Name", text: $yearName)
+                Button("Cancel", role: .cancel) {}
+                Button("Add") {
+                    let n = yearName.trimmingCharacters(in: .whitespaces)
+                    if !n.isEmpty { ctx.insert(SchoolYear(name: n)); try? ctx.save() }
+                    yearName = ""
+                }
+            }
+            .onChange(of: router.open) { _, id in
+                if let id { path = [.lecture(id)]; router.open = nil }
+            }
+            .onAppear(perform: demoRoute)
+        }
+    }
+
+    private func expanded(_ y: SchoolYear) -> Binding<Bool> {
+        let key = y.persistentModelID.storeID
+        let isFirst = years.first?.persistentModelID == y.persistentModelID
+        return Binding(
+            get: { isFirst ? !collapsed.contains(key) : collapsed.contains("open-" + key) },
+            set: { open in
+                if isFirst {
+                    if open { collapsed.remove(key) } else { collapsed.insert(key) }
+                } else {
+                    if open { collapsed.insert("open-" + key) } else { collapsed.remove("open-" + key) }
+                }
+            })
+    }
+
+    @ViewBuilder
+    private func moveMenu(_ s: Subject) -> some View {
+        Menu("Move to", systemImage: "folder") {
+            ForEach(years.filter { $0.persistentModelID != s.year?.persistentModelID }) { y in
+                Button(y.name) { s.year = y; try? ctx.save() }
+            }
+        }
+    }
+
+    private func demoRoute() {
+        guard Demo.isOn else { return }
+        let db = years.flatMap(\.subjects).first { $0.name.hasPrefix("IT 212") }
+        switch Demo.screen {
+        case "start": showStart = true
+        case "live": showLive = true
+        case "settings", "dev": showSettings = true
+        case "subject": if let db { path = [.subject(db.persistentModelID.storeID)] }
+        case "lecture", "lecture-edit": path = [.lecture("demo-main")]
+        case "lecture-transcribing": path = [.lecture("demo-busy")]
+        case "search": search = "partial"
+        default: break
+        }
+    }
+}
+
+extension PersistentIdentifier {
+    /// A stable string for navigation.
+    var storeID: String {
+        (try? JSONEncoder().encode(self)).map { $0.base64EncodedString() } ?? ""
+    }
+
+    init?(storeID: String) {
+        guard let d = Data(base64Encoded: storeID),
+              let id = try? JSONDecoder().decode(PersistentIdentifier.self, from: d) else { return nil }
+        self = id
+    }
+}
+
+struct RecordingRow: View {
+    let lecture: Lecture
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            HStack {
+                Image(systemName: "record.circle").foregroundStyle(.red).symbolEffect(.pulse)
+                Text(lecture.subject?.name ?? "Class").foregroundStyle(.primary)
+                Spacer()
+                Text(ctx.date.timeIntervalSince(lecture.started).clock)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct LectureRow: View {
+    let lecture: Lecture
+    var showSubject = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(showSubject ? (lecture.subject?.name ?? "Class") : lecture.displayTitle)
+                    .lineLimit(1)
+                if !lecture.marks.isEmpty {
+                    Image(systemName: "flag.fill").font(.caption2).foregroundStyle(.orange)
+                }
+            }
+            HStack(spacing: 6) {
+                if showSubject { Text(lecture.displayTitle) }
+                Text(lecture.duration.clock).monospacedDigit()
+                switch lecture.state {
+                case .recording: Text("Recording").foregroundStyle(.red)
+                case .transcribing: Text("Transcribing \(lecture.piecesDone)/\(lecture.pieces)")
+                case .done: EmptyView()
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct SearchResults: View {
+    let query: String
+    let lectures: [Lecture]
+
+    var body: some View {
+        let q = query.lowercased()
+        let hits: [(Lecture, String?)] = lectures.compactMap { l in
+            if (l.subject?.name ?? "").lowercased().contains(q) || l.displayTitle.lowercased().contains(q) {
+                return (l, nil)
+            }
+            let line = LectureFiles(id: l.id).loadPieces().flatMap(\.lines).first { $0.text.lowercased().contains(q) }
+            return line.map { (l, $0.text) }
+        }
+        if hits.isEmpty {
+            ContentUnavailableView.search(text: query)
+        }
+        ForEach(hits, id: \.0.id) { l, snippet in
+            NavigationLink(value: Route.lecture(l.id)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    LectureRow(lecture: l, showSubject: true)
+                    if let snippet {
+                        Text(snippet).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                }
+            }
+        }
+    }
+}

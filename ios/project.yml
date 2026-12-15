@@ -75,6 +75,17 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.elythria.chalk.widgets
         TARGETED_DEVICE_FAMILY: "1"
         SKIP_INSTALL: YES
+  ChalkTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ChalkTests
+    dependencies:
+      - target: Chalk
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: dev.elythria.chalk.tests
 schemes:
   Chalk:
     build:
@@ -83,3 +94,7 @@ schemes:
         ChalkWidgets: all
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - ChalkTests

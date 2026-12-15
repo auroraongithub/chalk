@@ -1,0 +1,188 @@
+import SwiftData
+import SwiftUI
+
+struct SubjectView: View {
+    let storeID: String
+    @Environment(\.modelContext) private var ctx
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \SchoolYear.created, order: .reverse) private var years: [SchoolYear]
+    @State private var selection = Set<String>()
+    @State private var editMode: EditMode = .inactive
+    @State private var addingTerm = false
+    @State private var renaming = false
+    @State private var name = ""
+    @State private var moving = false
+    @State private var confirmDelete = false
+
+    private var subject: Subject? {
+        guard let id = PersistentIdentifier(storeID: storeID) else { return nil }
+        return years.flatMap(\.subjects).first { $0.persistentModelID == id }
+    }
+
+    var body: some View {
+        if let s = subject {
+            List(selection: $selection) {
+                ForEach(s.sortedTerms.reversed()) { term in
+                    Section(term.name) {
+                        ForEach(term.sortedLectures) { l in
+                            NavigationLink(value: Route.lecture(l.id)) { LectureRow(lecture: l) }
+                                .tag(l.id)
+                        }
+                        if term.lectures.isEmpty {
+                            Text("No classes").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Section {
+                    NavigationLink {
+                        WordListView(subject: s)
+                    } label: {
+                        LabeledContent("Word List", value: "\(s.words.count)")
+                    }
+                }
+            }
+            .environment(\.editMode, $editMode)
+            .navigationTitle(s.name)
+            .toolbar {
+                if editMode.isEditing {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { editMode = .inactive; selection = [] }
+                    }
+                    ToolbarItem(placement: .bottomBar) {
+                        Button("Move", systemImage: "folder") { moving = true }.disabled(selection.isEmpty)
+                    }
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) {
+                        Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                            .disabled(selection.isEmpty)
+                    }
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button("Select", systemImage: "checkmark.circle") { editMode = .active }
+                            Button("New Term", systemImage: "plus") { addingTerm = true }
+                            Button("Rename", systemImage: "pencil") { name = s.name; renaming = true }
+                            Menu("Move to", systemImage: "calendar") {
+                                ForEach(years) { y in
+                                    Button(y.name) { s.year = y; try? ctx.save() }
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                        }
+                    }
+                }
+            }
+            .alert("New term", isPresented: $addingTerm) {
+                TextField("Prelim, Midterm, Finals…", text: $name)
+                Button("Cancel", role: .cancel) { name = "" }
+                Button("Add") {
+                    let n = name.trimmingCharacters(in: .whitespaces)
+                    if !n.isEmpty { ctx.insert(Term(name: n, subject: s)); try? ctx.save() }
+                    name = ""
+                }
+            }
+            .alert("Rename", isPresented: $renaming) {
+                TextField("Subject", text: $name)
+                Button("Cancel", role: .cancel) { name = "" }
+                Button("Save") {
+                    let n = name.trimmingCharacters(in: .whitespaces)
+                    if !n.isEmpty { s.name = n; try? ctx.save() }
+                    name = ""
+                }
+            }
+            .sheet(isPresented: $moving) {
+                MoveSheet(years: years) { term in
+                    for l in s.lectures where selection.contains(l.id) { l.term = term }
+                    try? ctx.save()
+                    selection = []
+                    editMode = .inactive
+                }
+            }
+            .confirmationDialog("Delete \(selection.count) classes?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) {
+                    for l in s.lectures where selection.contains(l.id) {
+                        LectureFiles(id: l.id).delete()
+                        ctx.delete(l)
+                    }
+                    try? ctx.save()
+                    selection = []
+                    editMode = .inactive
+                }
+            }
+            .onAppear {
+                if Demo.screen == "subject-select", let first = s.lectures.first {
+                    editMode = .active
+                    selection = [first.id]
+                }
+            }
+        } else {
+            ContentUnavailableView("Subject deleted", systemImage: "trash")
+        }
+    }
+}
+
+struct MoveSheet: View {
+    let years: [SchoolYear]
+    var onPick: (Term) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(years) { y in
+                    Section(y.name) {
+                        ForEach(y.subjects.sorted { $0.name < $1.name }) { s in
+                            DisclosureGroup(s.name) {
+                                ForEach(s.sortedTerms) { t in
+                                    Button(t.name) {
+                                        onPick(t)
+                                        dismiss()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Move to")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
+            }
+        }
+    }
+}
+
+struct WordListView: View {
+    @Bindable var subject: Subject
+    @Environment(\.modelContext) private var ctx
+    @State private var new = ""
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    TextField("Add a name or term", text: $new)
+                        .onSubmit(add)
+                    Button("Add", action: add).disabled(new.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            } footer: {
+                Text("Helps spell names and terms correctly in this subject's transcripts.")
+            }
+            Section {
+                ForEach(subject.words, id: \.self) { Text($0) }
+                    .onDelete { subject.words.remove(atOffsets: $0); try? ctx.save() }
+            }
+        }
+        .navigationTitle("Word List")
+    }
+
+    private func add() {
+        let w = new.trimmingCharacters(in: .whitespaces)
+        new = ""
+        guard !w.isEmpty, !subject.words.contains(w) else { return }
+        subject.words.append(w)
+        try? ctx.save()
+    }
+}
