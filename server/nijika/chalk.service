@@ -1,0 +1,14 @@
+[Unit]
+Description=chalk notes server
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/chalk-server
+ExecStart=/usr/bin/env python3 chalk.py
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

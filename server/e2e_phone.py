@@ -11,7 +11,8 @@ import time
 import urllib.request
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8795") + "/api/"
-TOKEN = open(os.path.join(os.path.dirname(__file__), "token.txt")).read().strip()
+# token from CHALK_TOKEN_FILE (e.g. one copied from the home server), else this folder's token.txt
+TOKEN = open(os.environ.get("CHALK_TOKEN_FILE") or os.path.join(os.path.dirname(__file__), "token.txt")).read().strip()
 
 LINES = [
     "Okay good morning class, upo na kayo.",

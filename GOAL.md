@@ -20,12 +20,11 @@ Nothing on nijika, no toybox. Everything runs on the phone.
 
 ## Milestone 2: notes
 - [x] Notion-level notes editor: text, H1-4, toggle headings, bulleted/numbered/to-do/toggle lists, quote, callout, code, block equation, divider, 2-5 columns, text and background colours, bold/italic/underline/strike/code/equation/link; `/` menu, format bar, Turn Into, indent/outdent, move, drag, duplicate, fold all, undo, Markdown shortcuts. Reads and writes Notion-flavored Markdown (round-trip tests, including real notes from the server). Used for notes and Study. The transcript keeps its own line list, because each line has to stay tied to its time for tap-to-play.
-- [x] Notes made with Sean's Claude plan through `server/` on this PC: phone flow tested end to end (`e2e_phone.py`: notes in about 15 s, Change Notes, material, Ask, Study). Linking by QR (`server/link.ps1`) in onboarding and Settings, skippable; first real link is Needs Sean 4.
+- [x] Notes made with Sean's Claude plan through `server/`, deployed on nijika (24/7): phone flow tested end to end against nijika (`e2e_phone.py`: notes in about 12 s, Change Notes, material, Ask, Study) and the app's own sync tested in the simulator against a server (UI test). Linking by QR (`server/link-remote.ps1`) in onboarding and Settings, skippable; first real link is Needs Sean 4.
 - [x] Class page: Notes/Transcript switcher, Ask, Change Notes, Write Notes Again, Add Material (camera, photos, files, text; text is read on the phone), camera photos during class, notification when notes are ready.
 - [x] Subject page with terms, word list, Study (whole subject, a term, or selected classes), saved study guides.
 
-## Milestone 3: later (not part of the current goal; don't touch nijika or toybox)
-- [ ] Server deployed on nijika.
+## Milestone 3: later (don't touch toybox)
 - [ ] toybox connector (optional, off by default), then Obsidian folder and Notion.
 
 ## Server status (`server/`)
@@ -43,13 +42,11 @@ Done and tested: notes writer with `claude -p`, pairing with a QR link code (`py
    4. Free Apple IDs expire the app after 7 days: open Sideloadly and install again (data stays).
 2. **First launch.** Go through setup; on "Transcription", tap Download on Wi-Fi (about 1.5 GB) and keep Chalk open until it finishes.
 3. **Test recording with the phone locked.** Start a class (any subject), press the side button to lock, talk or play a Taglish video near it for about 3 minutes; check the Live Activity on the lock screen and tap Mark once. Unlock, open Chalk, End. Check that lines appeared while locked and the transcript is complete, and that tapping a line plays it. If lines only show up after unlocking, transcription catches up anyway; tell me and I'll tune it.
-4. **Notes on this PC.**
-   1. Allow the phone to reach the server (PowerShell as Administrator, once):
-      `New-NetFirewallRule -DisplayName "chalk notes" -Direction Inbound -Protocol TCP -LocalPort 8795 -Action Allow -Profile Private`
-   2. Start the server: `D:\chalk\server\start.ps1` (keep the window open; Claude Code must be signed in on the PC, it already is).
-   3. In another window: `D:\chalk\server\link.ps1`. It opens a QR code. In Chalk: Settings > Notes > Set Up Notes > Scan Code (or scan it with the iPhone Camera).
-   4. For notes at school (away from home Wi-Fi), install Tailscale on the iPhone and sign in with the same account as the PC; the code already includes the PC's Tailscale address.
-   5. Optional, start at login: Task Scheduler > Create Task > trigger "At log on" > action `powershell -WindowStyle Hidden -File D:\chalk\server\start.ps1`.
+4. **Notes (runs on nijika, always on).** The server is already running there (`systemctl --user status chalk`, port 8795, Claude Code is signed in there).
+   1. Link the phone: on the PC run `D:\chalk\server\link-remote.ps1`. It opens a QR code; in Chalk: Settings > Notes > Set Up Notes > Scan Code (or scan it during setup).
+   2. At home the phone reaches nijika over Wi-Fi; at school install Tailscale on the iPhone and sign in with the same account (the code includes both addresses).
+   3. After changing server code: `bash server/deploy.sh` from `D:\chalk`.
+   4. Fallback on the PC: `server\start.ps1` and `server\link.ps1` run the same server here.
 
 ## Blocked
 (nothing)
@@ -64,3 +61,4 @@ Done and tested: notes writer with `claude -p`, pairing with a QR link code (`py
 - 2026-12-16: iOS app: recording, WhisperKit, live, Live Activity, class page, onboarding, home, settings, dev mode; CI on macos-15 with Xcode 26 (macos-26 runners never started).
 - 2026-12-16: notes editor (Notion-flavored Markdown), notes sync, Ask, Change Notes, materials, Study, QR linking; WhisperKit Taglish check (found the prompt bug); end-to-end notes flow on this PC.
 - 2026-12-16: bug hunt (17 issues): End racing the last piece, class stuck after End, playback killing a recording, crash recovery and audio rebuild, sync overwriting edits/photos, paste and stray tags truncating notes, undo, slash menu, marks drifting after calls, silence detection, delete while recording, model download not restarting the queue, live class priority.
+- 2026-12-16: notes server moved to nijika (systemd user unit `chalk`, `server/deploy.sh`); e2e passes there. UI tests: editor typing and the app syncing notes with a server. Editor text lines up with fold arrows.

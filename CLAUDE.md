@@ -19,7 +19,7 @@ Sean's class recorder: an iPhone app that records a whole in-person lecture (90 
 - Milestones 1 and 2 built and verified in CI; see `GOAL.md` (what's verified, Needs Sean steps, known limits, log).
 - iOS: `ios/` (XcodeGen `project.yml`, SwiftUI, WhisperKit 1.1.1). CI: `.github/workflows/ios.yml` on macos-15 + Xcode 26: build, unit tests, demo screenshots (`-demo -screen <name>`), unsigned .ipa to the `latest` release, WhisperKit Taglish check (`ios/WhisperCheck`).
 - WhisperKit prompt tokens blank Taglish output with large-v3 turbo, so the engine sends no prompt by default.
-- Server: `server/` runs on this PC (`start.ps1`, `link.ps1` for the QR code); `test_chalk.py` and `e2e_phone.py`. No connectors on by default.
+- Server: `server/` runs on nijika (Sean's call, 2026-12-16): `~/chalk-server`, systemd user unit `chalk`, port 8795; deploy with `bash server/deploy.sh` (host in gitignored `server/deploy.local.sh`), link a phone with `server/link-remote.ps1`. Still runs on the PC as a fallback (`start.ps1`, `link.ps1`). Tests: `test_chalk.py`, `e2e_phone.py [url]` (`CHALK_TOKEN_FILE` for a remote token). No connectors on by default. Toybox stays untouched.
 
 ## Design rules
 - Look like a stock iPhone app: system components (List, NavigationStack, toolbar, sheets, menus, swipe actions), SF Symbols, system fonts and colors, and the Liquid Glass that iOS 26 applies on its own. No custom theme, gradients, cards, illustrations or decorative flair until Sean asks for it.
