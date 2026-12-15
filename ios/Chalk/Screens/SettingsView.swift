@@ -151,6 +151,7 @@ struct DevView: View {
                     Text("English").tag("en")
                 }
                 Toggle("Keep piece audio", isOn: $keep)
+                Toggle("Use word list in prompt", isOn: Binding(get: { WhisperEngine.usePrompt }, set: { UserDefaults.standard.set($0, forKey: "use-prompt") }))
             }
             Section("Silence") {
                 Stepper("Ask after \(Int(prompt)) min", value: $prompt, in: 1...60)

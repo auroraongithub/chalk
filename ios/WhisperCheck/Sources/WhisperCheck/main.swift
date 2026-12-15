@@ -24,35 +24,8 @@ let took = Date().timeIntervalSince(t2)
 for s in segs { print(String(format: "%6.1f  %@", s.start, s.text)) }
 print(String(format: "%.1f s of audio in %.1f s (%.1fx real time)", seconds, took, seconds / took))
 
-// raw output for a few option sets, to see what the engine's filters and options do
-let compute = ModelComputeOptions(melCompute: .cpuOnly, audioEncoderCompute: .cpuAndNeuralEngine, textDecoderCompute: .cpuAndNeuralEngine)
-let kit = try await WhisperKit(WhisperKitConfig(model: model, modelFolder: folder.path, computeOptions: compute, verbose: false,
-                                                logLevel: .error, prewarm: false, load: true, download: false))
-func raw(_ name: String, _ opts: DecodingOptions) async throws {
-    let r = try await kit.transcribe(audioArray: samples, decodeOptions: opts)
-    print("--- \(name): \(r.count) results, language \(r.first?.language ?? "?")")
-    for x in r {
-        for s in x.segments {
-            print(String(format: "  %5.1f-%5.1f nospeech %.2f logprob %.2f  %@", s.start, s.end, s.noSpeechProb, s.avgLogprob, s.text))
-        }
-    }
-}
-func opts(_ lang: String?, prompt: String?, prefill: Bool = true) -> DecodingOptions {
-    var o = DecodingOptions(task: .transcribe, language: lang, temperature: 0, usePrefillPrompt: prefill, detectLanguage: lang == nil,
-                            skipSpecialTokens: true, withoutTimestamps: false, wordTimestamps: false)
-    if let prompt, let tok = kit.tokenizer {
-        o.promptTokens = Array(tok.encode(text: " " + prompt).filter { $0 < tok.specialTokens.specialTokenBegin }.suffix(200))
-    }
-    return o
-}
-let short = "normalization, 1NF, 2NF, ER diagrams"
-try await raw("detect, short prompt", opts(nil, prompt: short))
-try await raw("tl, short prompt", opts("tl", prompt: short))
-try await raw("tl, no prompt", opts("tl", prompt: nil))
-try await raw("detect, long prompt, no prefill", opts(nil, prompt: prompt, prefill: false))
-
 let text = segs.map(\.text).joined(separator: " ").lowercased()
-let words = ["database", "redundancy", "normal", "value", "cell", "bawat", "yung", "diba", "quiz", "ang"]
+let words = ["base", "redundancy", "normal", "cell", "bawat", "yung", "diba", "ang", "naman", "dapat"]
 let hits = words.filter { text.contains($0) }
 print("found \(hits.count)/\(words.count): \(hits.joined(separator: ", "))")
 if hits.count < 6 {

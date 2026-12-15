@@ -34,7 +34,9 @@ actor WhisperEngine {
         var opts = DecodingOptions(task: .transcribe, language: language, temperature: 0, usePrefillPrompt: true,
                                    detectLanguage: language == nil, skipSpecialTokens: true,
                                    withoutTimestamps: false, wordTimestamps: false)
-        if let tok = kit.tokenizer, !prompt.isEmpty {
+        // A prompt (subject words, the text before) makes WhisperKit return empty or untimed text on Taglish
+        // (checked on CI with large-v3 turbo), so it's off unless turned on in Developer settings.
+        if Self.usePrompt, let tok = kit.tokenizer, !prompt.isEmpty {
             let ids = tok.encode(text: " " + prompt).filter { $0 < tok.specialTokens.specialTokenBegin }
             opts.promptTokens = Array(ids.suffix(200))
         }
@@ -51,6 +53,8 @@ actor WhisperEngine {
         }
         return out
     }
+
+    static var usePrompt: Bool { UserDefaults.standard.bool(forKey: "use-prompt") }
 
     static func clean(_ s: String) -> String {
         var t = s.replacingOccurrences(of: #"<\|[^|]*\|>"#, with: "", options: .regularExpression)
