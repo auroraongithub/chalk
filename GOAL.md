@@ -2,7 +2,7 @@
 
 Build chalk as described in `SPEC.md`, one milestone at a time,, following `CLAUDE.md` (design rules included), until every box below is checked. Work autonomously: when one step is blocked, note why under **Blocked** and move on to another. Check a box only when it has been verified (built, run, tested or screenshotted), not just written. Update this file and push after each milestone, so a fresh session can resume from it.
 
-## Milestone 1: working on the iPhone tomorrow (current goal)
+## Milestone 1: working on the iPhone
 Nothing on nijika, no toybox. Everything runs on the phone.
 - [ ] CI (`.github/workflows/ios.yml`) builds an unsigned .ipa on a macOS runner with Xcode 26 and publishes it to a pre-release.
 - [ ] CI runs the app in the simulator with demo data and uploads screenshots of every screen below.
@@ -22,7 +22,7 @@ Nothing on nijika, no toybox. Everything runs on the phone.
 - [ ] Class page: Notes/Transcript switcher, ask, edit by words, regenerate, add material, camera photos.
 - [ ] Subject page with terms, word list, Study.
 
-## Milestone 3: later
+## Milestone 3: later (not part of the current goal; don't touch nijika or toybox)
 - [ ] Server deployed on nijika.
 - [ ] toybox connector (optional, off by default), then Obsidian folder and Notion.
 
@@ -32,6 +32,9 @@ Done and tested: notes writer with `claude -p`, pairing, info with Claude status
 ## Not doing
 - No signing in to a Claude account inside the app. Claude.ai sign-in only works in Anthropic's own apps and Claude Code, so the subscription is used through Claude Code signed in on nijika. The notes step is a module, so a store version can switch to an API key later.
 - No paywall yet; onboarding and the notes provider stay modular so one can be added.
+
+## Needs Sean
+Things only Sean can do (sideloading, a test recording on the phone, anything on nijika). Prepare everything for them, list the exact steps here, and carry on with the rest.
 
 ## Blocked
 (nothing yet)
