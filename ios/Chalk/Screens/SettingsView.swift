@@ -23,6 +23,8 @@ struct SettingsView: View {
                     Text("Transcripts are made on this iPhone and work offline.")
                 }
 
+                NotesSettingsSection()
+
                 Section("Storage") {
                     LabeledContent("Recordings", value: ByteCountFormatter.string(fromByteCount: audioBytes, countStyle: .file))
                     Button("Delete Recordings Older Than 30 Days", role: .destructive) { confirmAudio = true }

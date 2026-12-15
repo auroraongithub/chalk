@@ -69,6 +69,12 @@ enum Demo {
             if tag == "main" {
                 l.marks = [161]
                 writeTranscript(l.id)
+                let f = LectureFiles(id: l.id)
+                f.notes = notes
+                var st = SyncState()
+                st.phase = .ready
+                st.ended = true
+                f.saveSync(st)
             }
         }
         if screen == "lecture-transcribing" {
@@ -83,6 +89,41 @@ enum Demo {
         try? ctx.save()
         if screen == "live" { RecordingSession.shared.demo(ctx: ctx, term: mid) }
     }
+
+    static let notes = """
+    Normalization organizes tables so each fact is stored once. Today covered **1NF** and **2NF**; 3NF is next meeting.
+
+    <callout icon="⚠️" color="yellow_bg">
+    	**Quiz next Friday:** ER diagrams up to 2NF. Sir said to know how to spot a partial dependency.
+    </callout>
+
+    ## Why normalize {toggle="true"}
+    	- Removes redundancy: the same data isn't repeated across rows
+    	- Avoids update, insert and delete anomalies
+    	- "Para ma-reduce yung redundancy sa database natin"
+
+    ## First normal form (1NF) {toggle="true"}
+    	- Every cell holds one atomic value
+    	- No repeating groups
+    	<details>
+    	<summary>Example</summary>
+    		A student table with a phone column holding 3 numbers is **not** in 1NF. Split them into rows or a separate table.
+    	</details>
+
+    ## Second normal form (2NF) {toggle="true"}
+    	- Already in 1NF, and no **partial dependency**
+    	- With a composite key, every non-key column depends on the *whole* key
+    	<details>
+    	<summary>Example</summary>
+    		Enrollment(student_id, course_code, student_name): student_name depends only on student_id, so it's a partial dependency. Move it to a Student table.
+    	</details>
+
+    <details>
+    <summary>Flashcards</summary>
+    	- What does 1NF require? :: Atomic values and no repeating groups
+    	- What is a partial dependency? :: A non-key column that depends on only part of a composite key
+    </details>
+    """
 
     static func writeTranscript(_ id: String) {
         let f = LectureFiles(id: id)

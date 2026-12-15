@@ -81,21 +81,29 @@ jobs:
           shot 02-onboarding-microphone -screen onboarding -step microphone
           shot 03-onboarding-notifications -screen onboarding -step notifications
           shot 04-onboarding-model -screen onboarding -step model -progress 0.42
-          shot 05-onboarding-subject -screen onboarding -step firstSubject
+          shot 05-onboarding-notes -screen onboarding -step notes
+          shot 05b-onboarding-subject -screen onboarding -step firstSubject
           shot 06-home -screen home
           shot 07-search -screen search
           shot 08-start -screen start
           shot 09-live -screen live
           shot 10-lecture -screen lecture
           shot 11-lecture-transcribing -screen lecture-transcribing
+          shot 11b-lecture-notes -screen lecture-notes
+          shot 11c-lecture-notes-edit -screen lecture-notes-edit
+          shot 11d-change-notes -screen lecture-change
+          shot 11e-ask -screen ask
           shot 12-subject -screen subject
           shot 13-subject-select -screen subject-select
+          shot 13b-study -screen study
+          shot 13c-study-guide -screen study-guide
           shot 14-settings -screen settings
           shot 15-dev -screen dev
           xcrun simctl ui "$udid" appearance dark
           shot 16-home-dark -screen home
           shot 17-live-dark -screen live
           shot 18-lecture-dark -screen lecture
+          shot 19-notes-dark -screen lecture-notes
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -128,3 +136,29 @@ jobs:
             gh release create latest -R "$GITHUB_REPOSITORY" --prerelease --title "Chalk (latest build)" \
               --notes "Unsigned .ipa for Sideloadly." --target "$GITHUB_SHA"
           gh release upload latest out/Chalk.ipa --clobber -R "$GITHUB_REPOSITORY"
+
+  whisper:
+    # on-device transcription of a Taglish clip with the app's own WhisperEngine and the app's default model
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ios/WhisperCheck/models
+            ios/WhisperCheck/.build
+          key: whisper-${{ hashFiles('ios/WhisperCheck/Package.swift') }}
+      - name: Transcribe
+        run: |
+          cd ios/WhisperCheck
+          cp ../Chalk/Transcription/WhisperEngine.swift Sources/WhisperCheck/
+          swift build -c release 2>&1 | grep -E "error|warning: unre|Compiling WhisperCheck|Build complete" | head -40
+          .build/release/WhisperCheck openai_whisper-large-v3-v20240930_turbo clip.wav models | tee whisper.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: whisper
+          path: ios/WhisperCheck/whisper.log

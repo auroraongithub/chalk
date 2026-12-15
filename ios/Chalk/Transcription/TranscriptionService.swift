@@ -141,12 +141,13 @@ final class TranscriptionService {
             l.piecesDone = pieces.filter(\.done).count
             if l.state == .transcribing && pending(job.lecture) == 0 && queue.allSatisfy({ $0.lecture != job.lecture }) {
                 l.state = .done
-                Notify.transcriptReady(l)
+                if !NotesLink.isLinked { Notify.transcriptReady(l) }
             }
             try? context?.save()
         }
         revision[job.lecture, default: 0] += 1
         RecordingSession.shared.pieceDone(job.lecture, lines: lines)
+        NotesSync.shared.kick(job.lecture)
     }
 
     /// Dev mode: transcribe a whole class again from its audio with the current settings.

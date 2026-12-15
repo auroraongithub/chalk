@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Onboarding is a list of steps; add a step (an account, a paywall, linking notes) by adding a case.
 enum OnboardingStep: String, CaseIterable {
-    case welcome, microphone, notifications, model, firstSubject
+    case welcome, microphone, notifications, model, notes, firstSubject
 }
 
 struct OnboardingView: View {
@@ -20,6 +20,7 @@ struct OnboardingView: View {
                 case .microphone: MicrophoneStep(next: next)
                 case .notifications: NotificationsStep(next: next)
                 case .model: ModelStep(next: next)
+                case .notes: LinkView(onDone: next, showSkip: true)
                 case .firstSubject: FirstSubjectStep(next: next)
                 }
             }

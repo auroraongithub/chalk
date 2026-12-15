@@ -6,6 +6,8 @@ struct LiveView: View {
     @State private var service = TranscriptionService.shared
     @State private var confirmEnd = false
     @State private var flash = false
+    @State private var camera = false
+    @State private var photos = 0
 
     var body: some View {
         NavigationStack {
@@ -49,6 +51,11 @@ struct LiveView: View {
                 }
                 ToolbarSpacer(.flexible, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) {
+                    Button("Photo", systemImage: "camera") { camera = true }
+                        .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera) && !Demo.isOn)
+                        .sensoryFeedback(.success, trigger: photos)
+                }
+                ToolbarItem(placement: .bottomBar) {
                     Button {
                         session.mark()
                         flash.toggle()
@@ -69,6 +76,21 @@ struct LiveView: View {
                     session.end()
                     dismiss()
                 }
+            }
+            .fullScreenCover(isPresented: $camera) {
+                CameraView { img in
+                    camera = false
+                    guard let img, let l = session.lecture else { return }
+                    let t = Date().timeIntervalSince(l.started)
+                    Task {
+                        let text = await MaterialText.from(image: img)
+                        if !text.isEmpty {
+                            NotesSync.shared.addMaterial(l.id, .init(name: "Photo at \(t.clock)", kind: "photo", text: text, t: t))
+                            photos += 1
+                        }
+                    }
+                }
+                .ignoresSafeArea()
             }
             .onChange(of: session.isRecording) { _, on in
                 if !on { dismiss() }

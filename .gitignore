@@ -9,3 +9,6 @@ ios/*.xcodeproj/
 ios/build/
 .DS_Store
 *.ipa
+ios/WhisperCheck/.build/
+ios/WhisperCheck/models/
+ios/WhisperCheck/Sources/WhisperCheck/WhisperEngine.swift

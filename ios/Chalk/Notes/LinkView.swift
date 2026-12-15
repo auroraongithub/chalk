@@ -1,0 +1,168 @@
+import SwiftUI
+import VisionKit
+
+/// Linking the iPhone to the computer that writes notes: scan the code it shows, or type it.
+struct LinkView: View {
+    var onDone: () -> Void
+    var showSkip = false
+    @State private var scanning = false
+    @State private var typing = false
+    @State private var address = ""
+    @State private var code = ""
+    @State private var working = false
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(spacing: 10) {
+                    Image(systemName: "doc.text").font(.system(size: 48)).foregroundStyle(.tint)
+                    Text("Notes").font(.title.bold())
+                    Text("Chalk turns each transcript into study notes on your computer. On the computer, run Chalk and show the link code, then scan it here.")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                Button("Scan Code", systemImage: "qrcode.viewfinder") { scanning = true }
+                    .disabled(working || !DataScannerViewController.isSupported)
+                Button("Enter Code", systemImage: "keyboard") { withAnimation { typing.toggle() } }
+                    .disabled(working)
+            }
+            if typing {
+                Section {
+                    TextField("Computer address", text: $address)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                    TextField("Code", text: $code)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                    Button("Link") {
+                        link(.init(urls: [NotesLink.normalize(address)], code: code))
+                    }
+                    .disabled(address.isEmpty || code.count < 8 || working)
+                } footer: {
+                    Text("Both are shown on the computer under the code.")
+                }
+            }
+            if working {
+                Section { HStack { ProgressView(); Text("Linking…").padding(.leading, 6) } }
+            }
+            if let error {
+                Section { Text(error).foregroundStyle(.red) }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if showSkip {
+                Button("Not Now", action: onDone)
+                    .padding(.bottom, 8)
+            }
+        }
+        .sheet(isPresented: $scanning) {
+            NavigationStack {
+                QRScanner { text in
+                    scanning = false
+                    if let p = NotesLink.parse(text) { link(p) } else { error = "That isn't a Chalk link code." }
+                }
+                .ignoresSafeArea()
+                .navigationTitle("Scan Code")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { scanning = false } }
+                }
+            }
+        }
+        .onOpenURL { url in
+            if let p = NotesLink.parse(url.absoluteString) { link(p) }
+        }
+    }
+
+    private func link(_ p: NotesLink.Pending) {
+        working = true
+        error = nil
+        Task {
+            do {
+                try await NotesLink.link(p)
+                working = false
+                NotesSync.shared.kickAll()
+                onDone()
+            } catch {
+                working = false
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}
+
+struct QRScanner: UIViewControllerRepresentable {
+    let found: (String) -> Void
+
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let v = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], qualityLevel: .balanced,
+                                          isHighlightingEnabled: true)
+        v.delegate = context.coordinator
+        try? v.startScanning()
+        return v
+    }
+
+    func updateUIViewController(_ v: DataScannerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(found: found) }
+
+    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        let found: (String) -> Void
+        var done = false
+
+        init(found: @escaping (String) -> Void) { self.found = found }
+
+        func dataScanner(_ s: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
+            guard !done else { return }
+            for item in items {
+                if case .barcode(let b) = item, let v = b.payloadStringValue, v.hasPrefix("chalk://") {
+                    done = true
+                    s.stopScanning()
+                    found(v)
+                    return
+                }
+            }
+        }
+    }
+}
+
+/// The Notes section of Settings.
+struct NotesSettingsSection: View {
+    @State private var linked = NotesLink.isLinked
+    @State private var showLink = false
+    @State private var confirmUnlink = false
+
+    var body: some View {
+        Section {
+            if linked {
+                LabeledContent("Computer", value: NotesLink.host)
+                Button("Unlink", role: .destructive) { confirmUnlink = true }
+            } else {
+                Button("Set Up Notes") { showLink = true }
+            }
+        } header: {
+            Text("Notes")
+        } footer: {
+            Text(linked ? "Notes are written on this computer after each class." : "Get study notes from each transcript.")
+        }
+        .sheet(isPresented: $showLink) {
+            NavigationStack {
+                LinkView { showLink = false; linked = NotesLink.isLinked }
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { showLink = false } }
+                    }
+            }
+        }
+        .confirmationDialog("Unlink this computer?", isPresented: $confirmUnlink, titleVisibility: .visible) {
+            Button("Unlink", role: .destructive) { NotesLink.unlink(); linked = false }
+        } message: {
+            Text("Notes you already have stay on this iPhone.")
+        }
+    }
+}

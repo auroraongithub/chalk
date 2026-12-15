@@ -7,6 +7,7 @@ Run: python server/chalk.py   (config.json next to this file, see config.example
 
 import json
 import os
+import subprocess
 import re
 import secrets
 import sys
@@ -741,9 +742,59 @@ def main():
     ThreadingHTTPServer((host, port), H).serve_forever()
 
 
+def addresses():
+    """Addresses the phone can use to reach this computer: config 'urls', the LAN address, Tailscale."""
+    port = int(os.environ.get("CHALK_PORT") or CFG.get("port", 8795))
+    out = list(CFG.get("urls") or [])
+    try:
+        import socket
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))
+        out.append("http://%s:%d" % (s.getsockname()[0], port))
+        s.close()
+    except OSError:
+        pass
+    try:
+        ts = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=5).stdout.split()
+        out += ["http://%s:%d" % (ip, port) for ip in ts[:1]]
+    except (OSError, subprocess.SubprocessError):
+        pass
+    seen = []
+    for u in out:
+        if u not in seen:
+            seen.append(u)
+    return seen
+
+
+def link_url(code, urls):
+    return "chalk://link?u=%s&c=%s" % (",".join(urls), code)
+
+
+def show_link():
+    """Prints a one-time link code and its QR; the phone scans it to get the token."""
+    c = new_pair_code()
+    urls = addresses()
+    url = link_url(c, urls)
+    print("Link code (10 min): %s-%s" % (c[:4], c[4:]))
+    print("Computer address:   %s" % ", ".join(u.split("://", 1)[1].rsplit(":", 1)[0] for u in urls))
+    try:
+        import segno
+        q = segno.make(url, error="m")
+        png = os.path.join(DATA, "link.png")
+        q.save(png, scale=10, border=3)
+        try:
+            q.terminal(compact=True)
+        except Exception:
+            pass
+        print("QR code saved to %s" % png)
+        if os.name == "nt" and "--no-open" not in sys.argv:
+            os.startfile(png)
+    except ImportError:
+        print("(pip install segno to show a QR code; or type the address and code on the phone)")
+
+
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["pair"]:
-        c = new_pair_code()
-        print("Pairing code (10 min): %s-%s" % (c[:4], c[4:]))
+    if sys.argv[1:2] in (["pair"], ["link"]):
+        show_link()
     else:
         main()

@@ -13,6 +13,9 @@ struct SubjectView: View {
     @State private var name = ""
     @State private var moving = false
     @State private var confirmDelete = false
+    @State private var studying = false
+    @State private var guides: [StudyStore.Guide] = []
+    @State private var openGuide: StudyStore.Guide?
 
     private var subject: Subject? {
         guard let id = PersistentIdentifier(storeID: storeID) else { return nil }
@@ -30,6 +33,24 @@ struct SubjectView: View {
                         }
                         if term.lectures.isEmpty {
                             Text("No classes").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if !guides.isEmpty {
+                    Section("Study Guides") {
+                        ForEach(guides) { g in
+                            NavigationLink { StudyGuideView(subject: s.name, guide: g) } label: {
+                                VStack(alignment: .leading) {
+                                    Text(g.title)
+                                    Text(g.created, format: .dateTime.month().day()).font(.subheadline).foregroundStyle(.secondary)
+                                }
+                            }
+                            .swipeActions {
+                                Button("Delete", systemImage: "trash", role: .destructive) {
+                                    StudyStore.delete(s.name, g.id)
+                                    guides = StudyStore.list(s.name)
+                                }
+                            }
                         }
                     }
                 }
@@ -53,10 +74,19 @@ struct SubjectView: View {
                     }
                     ToolbarSpacer(.flexible, placement: .bottomBar)
                     ToolbarItem(placement: .bottomBar) {
+                        Button("Study", systemImage: "book") { studying = true }
+                            .disabled(selection.isEmpty || !NotesLink.isLinked)
+                    }
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) {
                         Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
                             .disabled(selection.isEmpty)
                     }
                 } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Study", systemImage: "book") { studying = true }
+                            .disabled(!NotesLink.isLinked || s.lectures.isEmpty)
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             Button("Select", systemImage: "checkmark.circle") { editMode = .active }
@@ -110,7 +140,22 @@ struct SubjectView: View {
                     editMode = .inactive
                 }
             }
+            .sheet(isPresented: $studying) {
+                StudySheet(subject: s, preselected: editMode.isEditing ? Array(selection) : []) { g in
+                    guides = StudyStore.list(s.name)
+                    selection = []
+                    editMode = .inactive
+                    openGuide = g
+                }
+            }
+            .navigationDestination(item: $openGuide) { g in StudyGuideView(subject: s.name, guide: g) }
             .onAppear {
+                guides = StudyStore.list(s.name)
+                if Demo.isOn && guides.isEmpty {
+                    guides = [.init(id: "demo-guide", title: "Midterm", created: .now.addingTimeInterval(-86400))]
+                }
+                if Demo.screen == "study" { studying = true }
+                if Demo.screen == "study-guide" { openGuide = guides.first }
                 if Demo.screen == "subject-select", let first = s.lectures.first {
                     editMode = .active
                     selection = [first.id]

@@ -1,0 +1,1 @@
+Okay, good morning class. So last meeting we talked about ER diagrams, diba? Today naman, normalization. Ang purpose niya is para ma-reduce yung redundancy sa database natin. First normal form: bawat cell dapat isa lang yung value. Walang repeating groups. Okay, yung quiz natin next Friday, coverage is ER diagrams up to second normal form.

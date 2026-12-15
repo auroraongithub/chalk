@@ -5,6 +5,7 @@ import UserNotifications
 @main
 struct ChalkApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
+    @Environment(\.scenePhase) private var phase
     let container: ModelContainer
 
     init() {
@@ -15,6 +16,7 @@ struct ChalkApp: App {
         let ctx = container.mainContext
         TranscriptionService.shared.context = ctx
         RecordingSession.shared.context = ctx
+        NotesSync.shared.context = ctx
         if demo {
             TranscriptionService.shared.disabled = true
             Demo.seed(ctx)
@@ -26,6 +28,12 @@ struct ChalkApp: App {
             RootView()
                 .onAppear {
                     if !Demo.isOn { TranscriptionService.shared.resume() }
+                }
+                .onChange(of: phase) {
+                    if phase == .active && !Demo.isOn {
+                        NotesSync.shared.kickAll()
+                        NotesSync.shared.startPolling()
+                    }
                 }
         }
         .modelContainer(container)

@@ -14,6 +14,17 @@ struct LectureView: View {
     @State private var title = ""
     @State private var confirmDelete = false
     @State private var service = TranscriptionService.shared
+    @State private var sync = NotesSync.shared
+    @State private var tab: ClassTab = .transcript
+    @State private var doc: EditorDocument?
+    @State private var asking = false
+    @State private var changing = false
+    @State private var confirmRewrite = false
+    @State private var materialStatus: String?
+    @State private var notesError: String?
+    @State private var loadedMD = ""
+
+    enum ClassTab: String, CaseIterable { case notes = "Notes", transcript = "Transcript" }
 
     init(id: String) {
         self.id = id
@@ -31,13 +42,144 @@ struct LectureView: View {
                 ContentUnavailableView("Class deleted", systemImage: "trash")
             }
         }
-        .onAppear { reload() }
+        .onAppear {
+            reload()
+            loadNotes()
+            if (doc != nil && !["lecture", "lecture-edit"].contains(Demo.screen)) || Demo.screen == "ask" { tab = .notes }
+            if Demo.screen == "ask" { asking = true }
+            if Demo.screen == "lecture-change" { changing = true }
+        }
         .onChange(of: service.revision[id]) { reload() }
+        .onChange(of: sync.revision[id]) { loadNotes() }
         .onDisappear { player.stop() }
     }
 
     @ViewBuilder
     private func content(_ l: Lecture) -> some View {
+        Group {
+            if tab == .notes {
+                NotesPane(lecture: l, doc: $doc)
+            } else {
+                transcript(l)
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 6) {
+                Picker("View", selection: $tab) {
+                    ForEach(ClassTab.allCases, id: \.self) { Text($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                if let materialStatus {
+                    Text(materialStatus).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 6)
+        }
+        .navigationTitle(l.displayTitle)
+        .navigationSubtitle(l.subject?.name ?? "")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Ask", systemImage: "bubble.left.and.text.bubble.right") { asking = true }
+                    .disabled(!NotesLink.isLinked || l.state != .done)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    if tab == .notes {
+                        if let doc {
+                            Button(doc.anyOpen ? "Fold All" : "Unfold All", systemImage: "list.bullet.indent") {
+                                withAnimation(.smooth) { doc.setAllCollapsed(doc.anyOpen) }
+                            }
+                        }
+                        Button("Change Notes…", systemImage: "pencil.line") { changing = true }
+                            .disabled(doc == nil || !NotesLink.isLinked)
+                        Button("Write Notes Again", systemImage: "arrow.clockwise") { confirmRewrite = true }
+                            .disabled(!NotesLink.isLinked || l.state != .done)
+                        if let doc {
+                            ShareLink(item: doc.markdown) { Label("Share Notes", systemImage: "square.and.arrow.up") }
+                        }
+                    } else {
+                        ShareLink(item: plainText(l)) { Label("Share Transcript", systemImage: "square.and.arrow.up") }
+                    }
+                    if NotesLink.isLinked {
+                        AddMaterialMenu(lectureID: l.id, status: $materialStatus)
+                    }
+                    Divider()
+                    Button("Rename", systemImage: "pencil") { title = l.title; renaming = true }
+                    if Tuning.devMode {
+                        Button("Transcribe Again", systemImage: "waveform") {
+                            Task { await service.rerun(l); reload() }
+                        }
+                    }
+                    Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+            }
+            ToolbarItem(placement: .bottomBar) {
+                Button {
+                    if player.isPlaying { player.pause() } else { player.play(LectureFiles(id: id).audio, at: player.time) }
+                } label: {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                }
+                .disabled(!FileManager.default.fileExists(atPath: LectureFiles(id: id).audio.path))
+            }
+            ToolbarItem(placement: .bottomBar) {
+                Scrubber(player: player, duration: max(l.duration, player.duration), file: LectureFiles(id: id).audio)
+            }
+        }
+        .sheet(isPresented: $asking) {
+            AskView(lectureID: l.id, title: "\(l.subject?.name ?? "") · \(l.displayTitle)")
+        }
+        .sheet(isPresented: $changing) {
+            ChangeNotesSheet(lectureID: l.id).presentationDetents([.medium])
+        }
+        .confirmationDialog("Write the notes again?", isPresented: $confirmRewrite, titleVisibility: .visible) {
+            Button("Write Again", role: .destructive) {
+                Task {
+                    do { try await NotesSync.shared.regenerate(l.id); doc = nil } catch { notesError = error.localizedDescription }
+                }
+            }
+        } message: {
+            Text("New notes replace these, including your edits.")
+        }
+        .alert("Notes", isPresented: Binding(get: { notesError != nil }, set: { if !$0 { notesError = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(notesError ?? "")
+        }
+        .sheet(item: $editing) { line in
+            EditLineSheet(line: line, subject: l.subject) { text, words in
+                save(line, text: text)
+                if let s = l.subject {
+                    for w in words where !s.words.contains(where: { $0.caseInsensitiveCompare(w) == .orderedSame }) {
+                        s.words.append(w)
+                    }
+                    try? ctx.save()
+                }
+            }
+            .presentationDetents([.medium])
+        }
+        .alert("Rename", isPresented: $renaming) {
+            TextField(l.displayTitle, text: $title)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") { l.title = title.trimmingCharacters(in: .whitespaces); try? ctx.save() }
+        }
+        .confirmationDialog("Delete this class?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                player.stop()
+                LectureFiles(id: l.id).delete()
+                ctx.delete(l)
+                try? ctx.save()
+                dismiss()
+            }
+        } message: {
+            Text("The recording, transcript and notes are removed from this iPhone.")
+        }
+    }
+
+    @ViewBuilder
+    private func transcript(_ l: Lecture) -> some View {
         ScrollViewReader { proxy in
             List {
                 if l.state != .done {
@@ -73,66 +215,26 @@ struct LectureView: View {
                 if let lid { withAnimation { proxy.scrollTo(lid, anchor: .center) } }
             }
         }
-        .navigationTitle(l.displayTitle)
-        .navigationSubtitle(l.subject?.name ?? "")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button("Rename", systemImage: "pencil") { title = l.title; renaming = true }
-                    ShareLink(item: plainText(l)) { Label("Share Transcript", systemImage: "square.and.arrow.up") }
-                    if Tuning.devMode {
-                        Button("Transcribe Again", systemImage: "arrow.clockwise") {
-                            Task { await service.rerun(l); reload() }
-                        }
-                    }
-                    Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
-                } label: {
-                    Image(systemName: "ellipsis")
-                }
-            }
-            ToolbarItem(placement: .bottomBar) {
-                Button {
-                    if player.isPlaying { player.pause() } else { player.play(LectureFiles(id: id).audio, at: player.time) }
-                } label: {
-                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                }
-                .disabled(!FileManager.default.fileExists(atPath: LectureFiles(id: id).audio.path))
-            }
-            ToolbarItem(placement: .bottomBar) {
-                Scrubber(player: player, duration: max(l.duration, player.duration), file: LectureFiles(id: id).audio)
-            }
-        }
-        .sheet(item: $editing) { line in
-            EditLineSheet(line: line, subject: l.subject) { text, words in
-                save(line, text: text)
-                if let s = l.subject {
-                    for w in words where !s.words.contains(where: { $0.caseInsensitiveCompare(w) == .orderedSame }) {
-                        s.words.append(w)
-                    }
-                    try? ctx.save()
-                }
-            }
-            .presentationDetents([.medium])
-        }
-        .alert("Rename", isPresented: $renaming) {
-            TextField(l.displayTitle, text: $title)
-            Button("Cancel", role: .cancel) {}
-            Button("Save") { l.title = title.trimmingCharacters(in: .whitespaces); try? ctx.save() }
-        }
-        .confirmationDialog("Delete this class?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) {
-                player.stop()
-                LectureFiles(id: l.id).delete()
-                ctx.delete(l)
-                try? ctx.save()
-                dismiss()
-            }
-        } message: {
-            Text("The recording and transcript are removed from this iPhone.")
-        }
     }
 
     private func reload() { pieces = LectureFiles(id: id).loadPieces() }
+
+    private func loadNotes() {
+        let files = LectureFiles(id: id)
+        guard let md = files.notes, !md.isEmpty else { doc = nil; return }
+        if let doc, md == loadedMD || doc.markdown == md || files.loadSync().dirty { return }
+        loadedMD = md
+        let d = EditorDocument(markdown: md)
+        if Demo.isOn, Demo.screen == "lecture-notes" {
+            // show the first topic open
+            if let i = d.rows.firstIndex(where: { $0.foldable }) { d.rows[i].collapsed = false }
+        }
+        d.onChange = { [id] md in NotesSync.shared.saveEdited(id, md) }
+        doc = d
+        if Demo.screen == "lecture-notes-edit", let r = d.rows.first(where: { $0.kind == .text && !$0.text.isEmpty }) {
+            d.requestFocus(r.id)
+        }
+    }
 
     private func isMarked(_ line: Line, _ l: Lecture) -> Bool {
         l.marks.contains { $0 >= line.t - 3 && $0 <= line.e + 3 }
@@ -145,6 +247,7 @@ struct LectureView: View {
             l.marks.append(line.t)
         }
         try? ctx.save()
+        NotesSync.shared.kick(l.id)
     }
 
     private func save(_ line: Line, text: String) {
@@ -153,6 +256,7 @@ struct LectureView: View {
         Transcript.replace(&p, lineID: line.id, text: text)
         files.savePieces(p)
         pieces = p
+        NotesSync.shared.kick(id)
     }
 
     private func plainText(_ l: Lecture) -> String {

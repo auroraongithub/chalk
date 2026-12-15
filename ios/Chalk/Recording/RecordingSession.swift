@@ -142,6 +142,7 @@ final class RecordingSession {
         l.state = TranscriptionService.shared.pending(l.id) > 0 ? .transcribing : .done
         try? context?.save()
         endActivity()
+        NotesSync.shared.kick(l.id)
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["class-over"])
         Log.add("ended \(l.id), \(l.pieces) pieces")
         lecture = nil
