@@ -130,6 +130,31 @@ final class EditorDocument {
     }
 
     /// The background of the nearest callout around a row.
+    /// Depth of the callout a row sits in.
+    func calloutDepth(_ id: UUID) -> Int {
+        guard let i = index(id) else { return 0 }
+        var d = rows[i].depth
+        var j = i - 1
+        while j >= 0 && d > 0 {
+            if rows[j].depth < d {
+                if rows[j].kind == .callout { return rows[j].depth }
+                d = rows[j].depth
+            }
+            j -= 1
+        }
+        return 0
+    }
+
+    /// The last visible row of a callout gets the box's rounded bottom.
+    func endsCallout(_ id: UUID) -> Bool {
+        let v = visible
+        guard let i = v.firstIndex(where: { $0.id == id }) else { return true }
+        guard i + 1 < v.count else { return true }
+        let next = v[i + 1]
+        let mine = v[i].kind == .callout ? v[i].depth : calloutDepth(id)
+        return next.depth <= mine
+    }
+
     func calloutColor(_ id: UUID) -> String? {
         guard let i = index(id) else { return nil }
         var d = rows[i].depth

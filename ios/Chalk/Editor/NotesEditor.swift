@@ -98,7 +98,8 @@ struct BlockRow: View {
     @Binding var menuFor: UUID?
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        // a fold arrow hangs in the margin, so headings line up with the text around them
+        HStack(alignment: .firstTextBaseline, spacing: hangs ? 0 : 6) {
             leading
             content
         }
@@ -107,6 +108,10 @@ struct BlockRow: View {
         .padding(.vertical, row.kind == .callout ? 0 : 1)
         .background(background)
         .contextMenu { if !readOnly { BlockActions(doc: doc, id: row.id, more: { menuFor = row.id }) } }
+    }
+
+    private var hangs: Bool {
+        ![.bullet, .numbered, .todo, .quote].contains(row.kind) && row.foldable
     }
 
     private var topPad: CGFloat {
@@ -176,7 +181,10 @@ struct BlockRow: View {
                         .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(row.collapsed ? 0 : 90))
                         .frame(width: 16)
+                        .padding(.trailing, 4)
+                        .contentShape(Rectangle())
                 }
+                .frame(width: 0, alignment: .trailing)
                 .buttonStyle(.plain)
                 .accessibilityLabel(row.collapsed ? "Show" : "Hide")
             }
@@ -231,10 +239,18 @@ struct BlockRow: View {
 
     @ViewBuilder private var background: some View {
         if row.kind == .callout {
-            RoundedRectangle(cornerRadius: 8).fill(bgColor(row.color ?? "gray_bg"))
+            let r: CGFloat = doc.endsCallout(row.id) ? 8 : 0
+            UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: r, bottomTrailingRadius: r, topTrailingRadius: 8)
+                .fill(bgColor(row.color ?? "gray_bg"))
                 .padding(.leading, CGFloat(row.depth) * 22)
+                .padding(.horizontal, -10)
         } else if let c = doc.calloutColor(row.id) {
-            Rectangle().fill(bgColor(c))
+            let r: CGFloat = doc.endsCallout(row.id) ? 8 : 0
+            UnevenRoundedRectangle(bottomLeadingRadius: r, bottomTrailingRadius: r)
+                .fill(bgColor(c))
+                .padding(.leading, CGFloat(doc.calloutDepth(row.id)) * 22)
+                .padding(.horizontal, -10)
+                .padding(.bottom, r > 0 ? -8 : 0)
         } else if let c = row.color, c.hasSuffix("_bg") {
             RoundedRectangle(cornerRadius: 4).fill(bgColor(c))
         }

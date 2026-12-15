@@ -9,20 +9,20 @@ final class EditorUITests: XCTestCase {
         app.launchArguments = ["-demo", "-screen", "lecture-notes"]
         app.launch()
 
-        let summary = app.textViews.firstMatch
-        XCTAssertTrue(summary.waitForExistence(timeout: 15))
-        summary.tap()
+        let row = app.textViews.matching(NSPredicate(format: "value BEGINSWITH 'Normalization organizes'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        // tap past the end of the last line, so the cursor goes to the end
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.9)).tap()
         // the format bar shows while editing
         XCTAssertTrue(app.buttons["Bold"].waitForExistence(timeout: 5))
         app.typeText(" Typed here.")
-        XCTAssertTrue((summary.value as? String ?? "").contains("Typed here."))
+        XCTAssertTrue((row.value as? String ?? "").hasSuffix("Typed here."), "typing went elsewhere: \(row.value ?? "")")
 
         // Return makes a new empty row with the cursor in it
         app.typeText("\n")
-        let empty = app.textViews.matching(NSPredicate(format: "value == '' OR value == nil")).firstMatch
-        let focused = NSPredicate(format: "hasKeyboardFocus == true")
-        expectation(for: focused, evaluatedWith: empty)
-        waitForExpectations(timeout: 5)
+        let focusedEmpty = NSPredicate(format: "hasKeyboardFocus == true AND (value == '' OR value == nil)")
+        let empty = app.textViews.matching(focusedEmpty).firstMatch
+        if !empty.waitForExistence(timeout: 5) { dump(app, "return"); XCTFail("new row didn't get the cursor") }
         dump(app, "after return")
 
         // "/" opens the block menu; picking Heading 2 turns the row and keeps the cursor there
