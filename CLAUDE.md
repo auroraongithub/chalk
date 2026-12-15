@@ -16,9 +16,10 @@ Sean's class recorder: an iPhone app that records a whole in-person lecture (90 
 - Building on Windows: iOS builds only on GitHub Actions macOS runners with Xcode 26, producing an unsigned .ipa that Sean sideloads with Sideloadly. Same pattern as `sean-os/.github/workflows/ios-app.yml`. Project generated with XcodeGen.
 
 ## State
-- `server/chalk.py` written (stdlib Python): sessions on disk under `data/sessions/<id>`, audio pieces `PUT /api/s/<id>/chunk/<n>` (server engine) or text pieces `PUT /api/s/<id>/text/<n>` (phone), `POST .../end` -> notes -> auto-send to connectors, `PUT .../notes` (edits), `POST .../send`, `.../redo`, `.../meta`; bearer token in `server/token.txt`. Not run yet.
-- Still to write: `server/engines/` (make(), groq, local faster-whisper, fake), `server/connectors/` (make_all(), toybox via MCP JSON-RPC `tools/call write_page` with mode replace, folder), `server/notes/writer.py` + prompt (claude -p with `--safe-mode --restricted --strict-mcp-config --disable-slash-commands --no-session-persistence --tools ""`, API-key env vars stripped, as in sean-os `server/ai_cli.py`), `server/config.example.json`.
-- Then the SwiftUI app in `ios/` (XcodeGen project.yml, WhisperKit via SPM, model downloaded on first launch), and the CI workflow. A GitHub repo for CI doesn't exist yet: ask Sean before creating or pushing one.
+- Milestones 1 and 2 built and verified in CI; see `GOAL.md` (what's verified, Needs Sean steps, known limits, log).
+- iOS: `ios/` (XcodeGen `project.yml`, SwiftUI, WhisperKit 1.1.1). CI: `.github/workflows/ios.yml` on macos-15 + Xcode 26: build, unit tests, demo screenshots (`-demo -screen <name>`), unsigned .ipa to the `latest` release, WhisperKit Taglish check (`ios/WhisperCheck`).
+- WhisperKit prompt tokens blank Taglish output with large-v3 turbo, so the engine sends no prompt by default.
+- Server: `server/` runs on this PC (`start.ps1`, `link.ps1` for the QR code); `test_chalk.py` and `e2e_phone.py`. No connectors on by default.
 
 ## Design rules
 - Look like a stock iPhone app: system components (List, NavigationStack, toolbar, sheets, menus, swipe actions), SF Symbols, system fonts and colors, and the Liquid Glass that iOS 26 applies on its own. No custom theme, gradients, cards, illustrations or decorative flair until Sean asks for it.

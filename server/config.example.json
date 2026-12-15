@@ -3,10 +3,13 @@
   "host": "0.0.0.0",
   "data": "data",
   "token_file": "token.txt",
-  "engine": {"kind": "fake"},
-  "notes": {"kind": "claude_cli", "model": "sonnet"},
+  "engine": {
+    "kind": "fake"
+  },
+  "notes": {
+    "kind": "claude_cli",
+    "model": "sonnet"
+  },
   "auto_send": true,
-  "connectors": [
-    {"kind": "toybox", "url": "http://127.0.0.1:8787", "token_file": "~/sean-os-server/token.txt"}
-  ]
+  "connectors": []
 }

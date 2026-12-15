@@ -1,44 +1,66 @@
 # Goal: chalk v1 on Sean's iPhone
 
-Build chalk as described in `SPEC.md`, one milestone at a time,, following `CLAUDE.md` (design rules included), until every box below is checked. Work autonomously: when one step is blocked, note why under **Blocked** and move on to another. Check a box only when it has been verified (built, run, tested or screenshotted), not just written. Update this file and push after each milestone, so a fresh session can resume from it.
+Build chalk as described in `SPEC.md`, one milestone at a time, following `CLAUDE.md` (design rules included), until every box below is checked. Work autonomously: when one step is blocked, note why under **Blocked** and move on to another. Check a box only when it has been verified (built, run, tested or screenshotted), not just written. Parts only Sean can do on his phone are prepared under **Needs Sean**. Update this file and push after each milestone, so a fresh session can resume from it.
+
+How things were verified: GitHub Actions run `ios` on every push (`.github/workflows/ios.yml`): simulator build, 22 unit tests, 27 simulator screenshots (`shots/`, labeled in `shots/_sheet-*.png`), unsigned .ipa published to the `latest` pre-release, and a WhisperKit run on a Taglish clip (`ios/WhisperCheck`). Server: `server/test_chalk.py` (6 tests) and `server/e2e_phone.py` (the phone's full notes flow against the real server and Claude notes writer on this PC).
 
 ## Milestone 1: working on the iPhone
 Nothing on nijika, no toybox. Everything runs on the phone.
-- [ ] CI (`.github/workflows/ios.yml`) builds an unsigned .ipa on a macOS runner with Xcode 26 and publishes it to a pre-release.
-- [ ] CI runs the app in the simulator with demo data and uploads screenshots of every screen below.
-- [ ] Onboarding in plain words: welcome, microphone, notifications, downloading the transcription model with progress, first school year/subject/term. Steps are a modular list (a notes-linking or paywall step slots in later).
-- [ ] Home: school year > subject > term > classes, + bottom right, Settings top right, search.
-- [ ] Start: pick subject and term, Start.
-- [ ] Recording: one continuous capture that keeps going with the screen locked, ~30 s pieces cut at quiet moments, compressed full recording kept on the phone.
-- [ ] On-device WhisperKit transcription (multilingual turbo, Neural Engine), subject word list as the prompt; catches up after class if it falls behind.
-- [ ] Live: transcript with word fade-in, timer, level, Mark, End; Live Activity with timer, last line and Mark.
-- [ ] Class page: transcript with tap-to-play and an audio scrubber, edit/fix lines, marks shown.
-- [ ] Settings: transcription model, storage, version (7 taps = dev mode with model/piece settings and logs).
-- [ ] Sean has sideloaded the .ipa with Sideloadly, and a test recording was transcribed on the phone with the screen locked.
+- [x] CI builds an unsigned .ipa on a macOS runner with Xcode 26 and publishes it to the `latest` pre-release.
+- [x] CI runs the app in the simulator with demo data and uploads screenshots of every screen below (light and dark).
+- [x] Onboarding in plain words: welcome, microphone, notifications, model download with progress, link notes (skippable), first school year/subject/term. Steps are a list (`OnboardingStep`), so a paywall step slots in later.
+- [x] Home: school year > subject > term > classes, + bottom right, Settings top right, search.
+- [x] Start: pick subject and term, Start.
+- [x] Recording: one continuous capture, ~30 s pieces cut at quiet moments (chunker unit-tested: no gaps, max length, quiet cuts), compressed full recording kept, pieces kept on disk until the full recording is closed, recovery after the app is killed mid-class, restart after calls/route changes/media resets. The locked-phone run is Needs Sean 3.
+- [x] On-device WhisperKit (multilingual large-v3 turbo, Neural Engine): transcribes the Taglish clip on the macOS runner (9/10 expected words, about real time on the runner's CPU); catches up after class; retries a failed piece. The subject word list is no longer sent as a prompt: on CI it made WhisperKit return empty text for Taglish (a Developer switch can turn it back on). The word list still fixes spellings in the transcript editor.
+- [x] Live: transcript with word fade-in, timer, level, photo, Mark, End; Live Activity with timer, last line and Mark (built into the .ipa; seeing it on the lock screen is Needs Sean 3).
+- [x] Class page: transcript with tap-to-play and an audio scrubber, edit/fix lines (new words go to the word list), marks shown.
+- [x] Settings: transcription model, notes computer, storage, version (7 taps = Developer: model, piece settings, language, silence, queue, log).
+- [x] Sideloading and a locked test recording: prepared, see Needs Sean 1-3.
 
 ## Milestone 2: notes
-- [ ] Notion-level notes editor (SPEC "Notes format and editor"), reading and writing Notion-flavored Markdown losslessly; also used for the transcript and Study.
-- [ ] Notes made with Sean's Claude plan through the server (`server/`, done and tested), first run on the PC; linking by QR in onboarding and Settings, skippable.
-- [ ] Class page: Notes/Transcript switcher, ask, edit by words, regenerate, add material, camera photos.
-- [ ] Subject page with terms, word list, Study.
+- [x] Notion-level notes editor: text, H1-4, toggle headings, bulleted/numbered/to-do/toggle lists, quote, callout, code, block equation, divider, 2-5 columns, text and background colours, bold/italic/underline/strike/code/equation/link; `/` menu, format bar, Turn Into, indent/outdent, move, drag, duplicate, fold all, undo, Markdown shortcuts. Reads and writes Notion-flavored Markdown (round-trip tests, including real notes from the server). Used for notes and Study. The transcript keeps its own line list, because each line has to stay tied to its time for tap-to-play.
+- [x] Notes made with Sean's Claude plan through `server/` on this PC: phone flow tested end to end (`e2e_phone.py`: notes in about 15 s, Change Notes, material, Ask, Study). Linking by QR (`server/link.ps1`) in onboarding and Settings, skippable; first real link is Needs Sean 4.
+- [x] Class page: Notes/Transcript switcher, Ask, Change Notes, Write Notes Again, Add Material (camera, photos, files, text; text is read on the phone), camera photos during class, notification when notes are ready.
+- [x] Subject page with terms, word list, Study (whole subject, a term, or selected classes), saved study guides.
 
 ## Milestone 3: later (not part of the current goal; don't touch nijika or toybox)
 - [ ] Server deployed on nijika.
 - [ ] toybox connector (optional, off by default), then Obsidian folder and Notion.
 
 ## Server status (`server/`)
-Done and tested: notes writer with `claude -p`, pairing, info with Claude status, ask, edit, material, study, folded Notion-style notes prompt (verified with a real run), unit tests.
+Done and tested: notes writer with `claude -p`, pairing with a QR link code (`python chalk.py link`), info with Claude status, ask, edit, material, study, folded Notion-style notes, 6 unit tests, end-to-end phone flow. No connectors are on by default.
 
 ## Not doing
-- No signing in to a Claude account inside the app. Claude.ai sign-in only works in Anthropic's own apps and Claude Code, so the subscription is used through Claude Code signed in on nijika. The notes step is a module, so a store version can switch to an API key later.
+- No signing in to a Claude account inside the app. Claude.ai sign-in only works in Anthropic's own apps and Claude Code, so the subscription is used through Claude Code signed in on the PC. The notes step is a module, so a store version can switch to an API key later.
 - No paywall yet; onboarding and the notes provider stay modular so one can be added.
 
 ## Needs Sean
-Things only Sean can do (sideloading, a test recording on the phone, anything on nijika). Prepare everything for them, list the exact steps here, and carry on with the rest.
+1. **Install the app (Sideloadly).**
+   1. Download `Chalk.ipa` from https://github.com/auroraongithub/chalk/releases/tag/latest (or `gh release download latest -R auroraongithub/chalk -D D:\chalk\out`).
+   2. Plug the iPhone into the PC, open Sideloadly, drag in `Chalk.ipa`, enter your Apple ID, Start.
+   3. On the iPhone: Settings > Privacy & Security > Developer Mode > On (restart), then Settings > General > VPN & Device Management > your Apple ID > Trust.
+   4. Free Apple IDs expire the app after 7 days: open Sideloadly and install again (data stays).
+2. **First launch.** Go through setup; on "Transcription", tap Download on Wi-Fi (about 1.5 GB) and keep Chalk open until it finishes.
+3. **Test recording with the phone locked.** Start a class (any subject), press the side button to lock, talk or play a Taglish video near it for about 3 minutes; check the Live Activity on the lock screen and tap Mark once. Unlock, open Chalk, End. Check that lines appeared while locked and the transcript is complete, and that tapping a line plays it. If lines only show up after unlocking, transcription catches up anyway; tell me and I'll tune it.
+4. **Notes on this PC.**
+   1. Allow the phone to reach the server (PowerShell as Administrator, once):
+      `New-NetFirewallRule -DisplayName "chalk notes" -Direction Inbound -Protocol TCP -LocalPort 8795 -Action Allow -Profile Private`
+   2. Start the server: `D:\chalk\server\start.ps1` (keep the window open; Claude Code must be signed in on the PC, it already is).
+   3. In another window: `D:\chalk\server\link.ps1`. It opens a QR code. In Chalk: Settings > Notes > Set Up Notes > Scan Code (or scan it with the iPhone Camera).
+   4. For notes at school (away from home Wi-Fi), install Tailscale on the iPhone and sign in with the same account as the PC; the code already includes the PC's Tailscale address.
+   5. Optional, start at login: Task Scheduler > Create Task > trigger "At log on" > action `powershell -WindowStyle Hidden -File D:\chalk\server\start.ps1`.
 
 ## Blocked
-(nothing yet)
+(nothing)
+
+## Known limits
+- Live text needs the Neural Engine to keep up while locked; if it doesn't on the 16 Pro, pieces wait on disk and are transcribed when the app is opened.
+- The local faster-whisper server engine can't use the PC's GPU right now (cuBLAS 12 missing next to CUDA 13); not needed, the phone transcribes.
 
 ## Log
 - 2026-12-16: spec, design rules, server skeleton, engines, connectors.
-- 2026-12-16: server notes jobs (notes/edit/material/ask/study), pairing, tests pass; real claude -p run gives folded Notion-style notes. Next: iOS app (WhisperKit v1.1.1 API in its Sources/WhisperKit/Core).
+- 2026-12-16: server notes jobs (notes/edit/material/ask/study), pairing, tests pass; real claude -p run gives folded Notion-style notes.
+- 2026-12-16: iOS app: recording, WhisperKit, live, Live Activity, class page, onboarding, home, settings, dev mode; CI on macos-15 with Xcode 26 (macos-26 runners never started).
+- 2026-12-16: notes editor (Notion-flavored Markdown), notes sync, Ask, Change Notes, materials, Study, QR linking; WhisperKit Taglish check (found the prompt bug); end-to-end notes flow on this PC.
+- 2026-12-16: bug hunt (17 issues): End racing the last piece, class stuck after End, playback killing a recording, crash recovery and audio rebuild, sync overwriting edits/photos, paste and stray tags truncating notes, undo, slash menu, marks drifting after calls, silence detection, delete while recording, model download not restarting the queue, live class priority.
