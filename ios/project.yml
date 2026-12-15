@@ -86,6 +86,18 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: dev.elythria.chalk.tests
+  ChalkUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ChalkUITests
+    dependencies:
+      - target: Chalk
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: dev.elythria.chalk.uitests
+        TEST_TARGET_NAME: Chalk
 schemes:
   Chalk:
     build:
@@ -98,3 +110,4 @@ schemes:
       config: Debug
       targets:
         - ChalkTests
+        - ChalkUITests

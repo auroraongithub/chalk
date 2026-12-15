@@ -130,7 +130,7 @@ struct HomeView: View {
     }
 
     private func demoRoute() {
-        guard Demo.isOn else { return }
+        guard Demo.isOn || Demo.e2e else { return }
         let db = years.flatMap(\.subjects).first { $0.name.hasPrefix("IT 212") }
         switch Demo.screen {
         case "start": showStart = true

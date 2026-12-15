@@ -9,7 +9,7 @@ struct ChalkApp: App {
     let container: ModelContainer
 
     init() {
-        let demo = Demo.isOn
+        let demo = Demo.isOn || Demo.e2e
         let config = ModelConfiguration(isStoredInMemoryOnly: demo)
         container = try! ModelContainer(for: SchoolYear.self, Subject.self, Term.self, Lecture.self,
                                         configurations: config)
@@ -17,6 +17,11 @@ struct ChalkApp: App {
         TranscriptionService.shared.context = ctx
         RecordingSession.shared.context = ctx
         NotesSync.shared.context = ctx
+        if Demo.e2e {
+            try? FileManager.default.removeItem(at: LectureFiles.root)
+            NotesLink.urls = [Demo.arg("-server") ?? "http://127.0.0.1:8795"]
+            NotesLink.token = Demo.arg("-token")
+        }
         if demo {
             TranscriptionService.shared.disabled = true
             Demo.seed(ctx)
@@ -27,7 +32,12 @@ struct ChalkApp: App {
         WindowGroup {
             RootView()
                 .onAppear {
-                    if !Demo.isOn { Recovery.endStaleActivities(); TranscriptionService.shared.resume() }
+                    if Demo.e2e {
+                        NotesSync.shared.kickAll()
+                    } else if !Demo.isOn {
+                        Recovery.endStaleActivities()
+                        TranscriptionService.shared.resume()
+                    }
                 }
                 .onChange(of: phase) {
                     if phase == .active && !Demo.isOn {

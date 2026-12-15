@@ -54,13 +54,24 @@ jobs:
           xcodebuild build-for-testing -project Chalk.xcodeproj -scheme Chalk -configuration Debug \
             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build/dd \
             -clonedSourcePackagesDirPath build/spm CODE_SIGNING_ALLOWED=NO 2>&1 | tee build-sim.log | grep -E "error:|warning: .*deprecated|BUILD" | head -80
-      - name: Unit tests
+      - name: Notes server for the sync test
+        run: |
+          cd server
+          cat > ci-config.json <<'JSON'
+          {"port": 8795, "host": "127.0.0.1", "data": "ci-data", "engine": {"kind": "fake"},
+           "notes": {"kind": "fake", "reply": "Sync check: notes from the server.\n\n## Normalization {toggle=\"true\"}\n\t- 1NF: atomic values\n"},
+           "connectors": []}
+          JSON
+          CHALK_CONFIG=ci-config.json nohup python3 chalk.py > server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8795/api/ping && break; sleep 1; done
+          echo "TEST_RUNNER_CHALK_TOKEN=$(cat token.txt)" >> "$GITHUB_ENV"
+      - name: Unit and UI tests
         run: |
           cd ios
           set -o pipefail
           xcodebuild test-without-building -project Chalk.xcodeproj -scheme Chalk \
             -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build/dd \
-            -clonedSourcePackagesDirPath build/spm 2>&1 | tee test.log | grep -E "Test Case|error|passed|failed|TEST" | tail -60
+            -clonedSourcePackagesDirPath build/spm 2>&1 | tee test.log | grep -E "Test Case|error:|XCTAssert|Skipped|TEST" | tail -80
       - name: Screenshots
         if: always()
         run: |

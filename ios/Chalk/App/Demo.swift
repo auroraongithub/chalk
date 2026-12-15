@@ -12,6 +12,8 @@ enum Demo {
     }
 
     static var screen: String { arg("-screen") ?? "" }
+    /// UI test of the notes sync: demo classes, but synced for real with the server given in -server/-token.
+    static var e2e: Bool { ProcessInfo.processInfo.arguments.contains("-e2e") }
 
     static let transcript: [String] = [
         "Okay good morning class, upo na kayo.",
@@ -70,6 +72,11 @@ enum Demo {
                 l.marks = [161]
                 writeTranscript(l.id)
                 let f = LectureFiles(id: l.id)
+                if e2e {
+                    l.pieces = f.loadPieces().count
+                    l.piecesDone = l.pieces
+                    continue
+                }
                 f.notes = notes
                 var st = SyncState()
                 st.phase = .ready
