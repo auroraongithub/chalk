@@ -198,10 +198,10 @@ struct BlockRow: View {
             content
             if !cards.isEmpty {
                 Button("Practice", systemImage: "rectangle.on.rectangle.angled") { doc.practicing = cards }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
-                    .fixedSize()
+                    .labelStyle(.iconOnly)
+                    .font(.body.weight(.medium))
+                    .frame(minWidth: 44, minHeight: 32)
+                    .contentShape(Rectangle())
             }
         }
         // a highlighted line gets room around its text; the colour spills into the margin so the text stays aligned
@@ -252,6 +252,13 @@ struct BlockRow: View {
     }
 
     private var font: UIFont {
+        switch row.kind {
+        case .code, .equation: plainFont
+        default: Look.serif(plainFont)
+        }
+    }
+
+    private var plainFont: UIFont {
         switch row.kind {
         case .h1: .systemFont(ofSize: 28, weight: .bold)
         case .h2: .systemFont(ofSize: 22, weight: .bold)

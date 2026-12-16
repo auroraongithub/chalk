@@ -22,6 +22,7 @@ struct ChalkApp: App {
             NotesLink.urls = [Demo.arg("-server") ?? "http://127.0.0.1:8795"]
             NotesLink.token = Demo.arg("-token")
         }
+        Look.apply()
         if demo {
             TranscriptionService.shared.disabled = true
             Demo.seed(ctx)
@@ -69,6 +70,21 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
         async -> UNNotificationPresentationOptions {
         [.banner, .sound]
+    }
+}
+
+/// The app's own type: New York for titles and the class's words, the system font for controls.
+enum Look {
+    static func serif(_ f: UIFont) -> UIFont {
+        f.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: f.pointSize) } ?? f
+    }
+
+    static func apply() {
+        let bar = UINavigationBar.appearance()
+        let large = serif(.systemFont(ofSize: 34, weight: .bold))
+        let inline = serif(.systemFont(ofSize: 17, weight: .semibold))
+        bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large)]
+        bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: inline)]
     }
 }
 

@@ -14,6 +14,7 @@ struct LiveView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
+                        clock.padding(.bottom, 10)
                         ForEach(session.lines) { line in
                             LiveLine(line: line, marked: isMarked(line))
                                 .id(line.id)
@@ -36,15 +37,6 @@ struct LiveView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Close", systemImage: "chevron.down") { dismiss() }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                        Text(ctx.date.timeIntervalSince(session.started).clock)
-                            .monospacedDigit()
-                            .font(.body.weight(.medium))
-                            .padding(.horizontal, 6)
-                    }
-                }
-                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .bottomBar) {
                     // shows the mic is hearing the room; not a button
                     LevelMeter(level: session.level)
@@ -69,7 +61,8 @@ struct LiveView: View {
                     .sensoryFeedback(.impact, trigger: flash)
                 }
                 ToolbarItem(placement: .bottomBar) {
-                    Button("End", role: .destructive) { confirmEnd = true }
+                    Button("End", systemImage: "stop.fill", role: .destructive) { confirmEnd = true }
+                        .labelStyle(.iconOnly)
                         .buttonStyle(.glassProminent)
                         .tint(.red)
                         // on the button, so the question comes out of End
@@ -100,6 +93,24 @@ struct LiveView: View {
                 if !on { dismiss() }
             }
         }
+    }
+
+    /// The time since the class started, with a red dot while it records.
+    private var clock: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            HStack(alignment: .center, spacing: 12) {
+                Circle()
+                    .fill(.red)
+                    .frame(width: 12, height: 12)
+                    .opacity(session.interrupted ? 0.25 : 1)
+                    .accessibilityHidden(true)
+                Text(ctx.date.timeIntervalSince(session.started).clock)
+                    .font(.system(size: 56, weight: .semibold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+            }
+        }
+        .accessibilityLabel("Recording time")
     }
 
     @ViewBuilder
@@ -146,6 +157,7 @@ struct LiveLine: View {
                 acc + Text(w.element + " ").foregroundStyle(w.offset < shown ? .primary : .tertiary)
             }
             .font(.title3)
+            .fontDesign(.serif)
             .opacity(shown == 0 ? 0 : 1)
             if marked {
                 Image(systemName: "flag.fill").font(.caption).foregroundStyle(.orange)

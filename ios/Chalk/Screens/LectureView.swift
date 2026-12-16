@@ -305,16 +305,17 @@ struct TranscriptRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(line.t.clock)
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(playing ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                .foregroundStyle(playing ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
                 .frame(width: 44, alignment: .leading)
             Text(line.text)
-                .foregroundStyle(playing ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .fontDesign(.serif)
+                .fontWeight(playing ? .medium : .regular)
             Spacer(minLength: 0)
             if marked {
                 Image(systemName: "flag.fill").font(.caption).foregroundStyle(.orange)
             }
         }
-        .listRowBackground(marked ? Color.orange.opacity(0.1) : nil)
+        .listRowBackground(marked ? Color.orange.opacity(0.1) : playing ? Color.primary.opacity(0.06) : nil)
     }
 }
 
