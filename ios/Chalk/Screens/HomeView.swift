@@ -30,6 +30,17 @@ struct HomeView: View {
                             Button { showLive = true } label: { RecordingRow(lecture: l) }
                         }
                     }
+                    let week = lectures.filter { $0.started > .now.addingTimeInterval(-7 * 86400) && $0.state != .recording }.prefix(6)
+                    if !week.isEmpty {
+                        Section(isExpanded: weekOpen) {
+                            ForEach(Array(week)) { l in
+                                NavigationLink(value: Route.lecture(l.id)) { LectureRow(lecture: l, showSubject: true) }
+                                    .listRowBackground(Color.clear)
+                            }
+                        } header: {
+                            Text("This Week")
+                        }
+                    }
                     ForEach(years) { year in
                         Section(isExpanded: expanded(year)) {
                             let subs = year.subjects.sorted { $0.lastUsed > $1.lastUsed }
@@ -57,7 +68,8 @@ struct HomeView: View {
             .navigationTitle("Chalk")
             // the title stays put in the bar instead of jumping between the bar and the list
             .toolbarTitleDisplayMode(.inlineLarge)
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Classes, transcripts")
+            .searchable(text: $search, prompt: "Classes, transcripts, notes")
+            .searchToolbarBehavior(.minimize)
             .navigationDestination(for: Route.self) { r in
                 switch r {
                 case .subject(let id): SubjectView(storeID: id)
@@ -75,6 +87,7 @@ struct HomeView: View {
                         showSettings = true
                     }
                 }
+                DefaultToolbarItem(kind: .search, placement: .bottomBar)
                 ToolbarSpacer(.flexible, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) {
                     Button {
@@ -113,6 +126,10 @@ struct HomeView: View {
             }
             .onAppear(perform: demoRoute)
         }
+    }
+
+    private var weekOpen: Binding<Bool> {
+        Binding(get: { !collapsed.contains("week") }, set: { if $0 { collapsed.remove("week") } else { collapsed.insert("week") } })
     }
 
     private func expanded(_ y: SchoolYear) -> Binding<Bool> {
@@ -223,8 +240,13 @@ struct SearchResults: View {
             if (l.subject?.name ?? "").lowercased().contains(q) || l.displayTitle.lowercased().contains(q) {
                 return (l, nil)
             }
-            let line = LectureFiles(id: l.id).loadPieces().flatMap(\.lines).first { $0.text.lowercased().contains(q) }
-            return line.map { (l, $0.text) }
+            let files = LectureFiles(id: l.id)
+            if let line = files.loadPieces().flatMap(\.lines).first(where: { $0.text.lowercased().contains(q) }) {
+                return (l, line.text)
+            }
+            // then the notes: the line that mentions it, without its markdown marks
+            let hit = (files.notes ?? "").split(separator: "\n").first { $0.lowercased().contains(q) }
+            return hit.map { (l, String($0).trimmingCharacters(in: CharacterSet(charactersIn: "#>-*:! \t"))) }
         }
         if hits.isEmpty {
             ContentUnavailableView.search(text: query)

@@ -18,6 +18,7 @@ struct SubjectView: View {
     @State private var openGuide: StudyStore.Guide?
     @State private var starting = false
     @State private var session = RecordingSession.shared
+    @State private var search = ""
 
     private var subject: Subject? {
         guard let id = PersistentIdentifier(storeID: storeID) else { return nil }
@@ -27,6 +28,9 @@ struct SubjectView: View {
     var body: some View {
         if let s = subject {
             List(selection: $selection) {
+              if !search.isEmpty {
+                SearchResults(query: search, lectures: s.lectures.sorted { $0.started > $1.started })
+              } else {
                 ForEach(s.sortedTerms.reversed()) { term in
                     Section(term.name) {
                         ForEach(term.sortedLectures) { l in
@@ -73,8 +77,11 @@ struct SubjectView: View {
                         LabeledContent("Word List", value: "\(s.words.count)")
                     }
                 }
+              }
             }
             .environment(\.editMode, $editMode)
+            .searchable(text: $search, prompt: "This subject")
+            .searchToolbarBehavior(.minimize)
             .listStyle(.plain)
             .page()
             .navigationTitle(s.name)
@@ -97,6 +104,7 @@ struct SubjectView: View {
                             .disabled(selection.isEmpty)
                     }
                 } else {
+                    DefaultToolbarItem(kind: .search, placement: .bottomBar)
                     ToolbarSpacer(.flexible, placement: .bottomBar)
                     ToolbarItem(placement: .bottomBar) {
                         // same as Home's button: a new recording for this subject, or back to the one running
