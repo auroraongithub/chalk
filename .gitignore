@@ -15,3 +15,4 @@ ios/WhisperCheck/Sources/WhisperCheck/WhisperEngine.swift
 server/deploy.local.sh
 server/ci-config.json
 server/ci-data/
+server/.env

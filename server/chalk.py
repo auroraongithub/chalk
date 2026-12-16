@@ -43,10 +43,25 @@ WWW = os.path.abspath(os.path.join(CFG["_dir"], CFG.get("www", "../dist")))
 os.makedirs(os.path.join(DATA, "sessions"), exist_ok=True)
 
 
+def dotenv():
+    """KEY=value lines from .env next to this file (read each time, so a new key needs no restart)."""
+    out = {}
+    p = os.path.join(CFG["_dir"], ".env")
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    out[k.strip()] = v.strip().strip('"').strip("'")
+    return out
+
+
 def read_secret(spec, name):
-    """A secret from {name}_file (path) or {name}_env (env var) in a config block."""
-    if spec.get(name + "_env") and os.environ.get(spec[name + "_env"]):
-        return os.environ[spec[name + "_env"]].strip()
+    """A secret from {name}_env (environment or .env) or {name}_file (path) in a config block."""
+    env = spec.get(name + "_env")
+    if env and (os.environ.get(env) or dotenv().get(env)):
+        return (os.environ.get(env) or dotenv()[env]).strip()
     f = spec.get(name + "_file")
     if f:
         f = os.path.expanduser(f)

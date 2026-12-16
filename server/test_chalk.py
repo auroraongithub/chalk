@@ -114,11 +114,11 @@ class T(unittest.TestCase):
 
     def test_groq_key_for_linked_phones_only(self):
         self.assertEqual(call("GET", "/api/transcribe", token=None)[0], 401)
-        kp = os.path.join(TMP, "groq_key.txt")
+        kp = os.path.join(TMP, ".env")
         st, o = call("GET", "/api/transcribe")
         self.assertEqual((st, o["groq_key"]), (200, None))
         with open(kp, "w") as f:
-            f.write("gsk_test\n")
+            f.write("# keys\nGROQ_API_KEY=gsk_test\n")
         try:
             self.assertEqual(call("GET", "/api/transcribe")[1]["groq_key"], "gsk_test")
         finally:
