@@ -39,7 +39,7 @@ struct NotesPane: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .failed:
                     ContentUnavailableView {
-                        Label("No Notes", systemImage: "exclamationmark.triangle")
+                        Label("No Notes", systemImage: "doc.text")
                     } description: {
                         Text(state.error ?? "Couldn't write the notes.")
                     } actions: {

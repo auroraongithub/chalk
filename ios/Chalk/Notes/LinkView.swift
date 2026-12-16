@@ -160,15 +160,22 @@ struct NotesSettingsSection: View {
     var body: some View {
         Section {
             if linked {
-                LabeledContent("Computer", value: NotesLink.host)
-                Button("Unlink", role: .destructive) { confirmUnlink = true }
+                LabeledContent {
+                    Text(NotesLink.host)
+                } label: {
+                    Label("Notes Server", systemImage: "desktopcomputer")
+                }
+                Button(role: .destructive) { confirmUnlink = true } label: {
+                    Label("Unlink", systemImage: "link")
+                }
+                .foregroundStyle(.red)
             } else {
-                Button("Set Up Notes") { showLink = true }
+                Button { showLink = true } label: { Label("Set Up Notes", systemImage: "doc.text") }
             }
         } header: {
             Text("Notes")
         } footer: {
-            Text(linked ? "Notes are written on this computer after each class." : "Get study notes from each transcript.")
+            Text(linked ? "Writes notes after each class." : "Study notes from each transcript.")
         }
         .confirmationDialog("Unlink this computer?", isPresented: $confirmUnlink, titleVisibility: .visible) {
             Button("Unlink", role: .destructive) { NotesLink.unlink(); linked = false }

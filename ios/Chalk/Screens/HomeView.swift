@@ -66,8 +66,8 @@ struct HomeView: View {
             .listStyle(.sidebar)
             .page()
             .navigationTitle("Chalk")
-            // the title stays put in the bar instead of jumping between the bar and the list
-            .toolbarTitleDisplayMode(.inlineLarge)
+            // no app name on screen: the bar holds only settings, like other apps' home screens
+            .toolbarTitleDisplayMode(.inline)
             .searchable(text: $search, prompt: "Classes, transcripts, notes")
             .searchToolbarBehavior(.minimize)
             .navigationDestination(for: Route.self) { r in
@@ -77,7 +77,8 @@ struct HomeView: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
+                ToolbarItem(placement: .topBarLeading) {
                     Menu {
                         Button("New school year", systemImage: "calendar.badge.plus") { newYear = true }
                         Button("Settings", systemImage: "gearshape") { showSettings = true }

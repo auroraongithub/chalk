@@ -21,53 +21,71 @@ struct SettingsView: View {
         NavigationStack(path: $path) {
             Form {
                 Section {
-                    LabeledContent("Model", value: ModelNames.pretty(models.model))
-                    ModelStatusRow()
                     if hasGroq {
-                        Toggle("Transcribe Online", isOn: $groqOn)
+                        Toggle(isOn: $groqOn) { Label("Transcribe Online", systemImage: "icloud") }
                             .onChange(of: groqOn) { GroqEngine.enabled = groqOn; service.kick() }
                     }
+                    NavigationLink(value: "model") {
+                        LabeledContent {
+                            Text(modelState)
+                        } label: {
+                            Label("On-Device Model", systemImage: "iphone")
+                        }
+                    }
                     if service.paused || service.pendingAll > 0 {
-                        Button(service.paused ? "Resume Transcribing" : "Pause Transcribing",
-                               systemImage: service.paused ? "play.fill" : "pause.fill") {
+                        Button {
                             service.setPaused(!service.paused)
+                        } label: {
+                            Label(service.paused ? "Resume Transcribing" : "Pause Transcribing",
+                                  systemImage: service.paused ? "play" : "pause")
                         }
                     }
                 } header: {
                     Text("Transcription")
                 } footer: {
-                    Text(hasGroq
-                         ? "Online, audio is sent to Groq (or Cloudflare past Groq's free limit), which is much faster. Offline, transcripts are made on this iPhone."
-                         : "Transcripts are made on this iPhone and work offline.")
-                }
-
-                Section("Appearance") {
-                    Picker("Appearance", selection: $appearance) {
-                        ForEach(Appearance.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    Text(hasGroq ? "Online is faster. Without internet, this iPhone transcribes." : "Transcribed on this iPhone, offline.")
                 }
 
                 NotesSettingsSection(linked: $linked, showLink: $showLink)
 
+                Section("Appearance") {
+                    Picker(selection: $appearance) {
+                        ForEach(Appearance.allCases) { Text($0.title).tag($0) }
+                    } label: {
+                        Label("Theme", systemImage: "circle.lefthalf.filled")
+                    }
+                }
+
                 Section("Storage") {
-                    LabeledContent("Recordings", value: ByteCountFormatter.string(fromByteCount: audioBytes, countStyle: .file))
-                    Button("Delete Recordings Older Than 30 Days", role: .destructive) { confirmAudio = true }
+                    LabeledContent {
+                        Text(ByteCountFormatter.string(fromByteCount: audioBytes, countStyle: .file))
+                    } label: {
+                        Label("Recordings", systemImage: "waveform")
+                    }
+                    Button(role: .destructive) { confirmAudio = true } label: {
+                        Label("Delete Recordings Older Than 30 Days", systemImage: "trash")
+                    }
+                    .foregroundStyle(.red)
                 }
 
                 Section {
-                    LabeledContent("Version", value: version)
-                        .contentShape(Rectangle())
-                        .onTapGesture(perform: tapVersion)
+                    LabeledContent {
+                        Text(version)
+                    } label: {
+                        Label("Version", systemImage: "info.circle")
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: tapVersion)
                     if dev {
-                        NavigationLink("Developer", value: "dev")
+                        NavigationLink(value: "dev") { Label("Developer", systemImage: "hammer") }
                     }
                 }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: String.self) { _ in DevView() }
+            .navigationDestination(for: String.self) { v in
+                if v == "model" { ModelView() } else { DevView() }
+            }
             // on the Form, not inside a section: a sheet on a list row closes itself when the list redraws
             .sheet(isPresented: $showLink) {
                 NavigationStack {
@@ -90,6 +108,15 @@ struct SettingsView: View {
             .onAppear {
                 if Demo.screen == "dev" { dev = true; path = ["dev"] }
             }
+        }
+    }
+
+    private var modelState: String {
+        switch models.phase {
+        case .ready: "Downloaded"
+        case .missing: "Not Downloaded"
+        case .downloading(let p): "\(Int(p * 100))%"
+        case .failed: "Failed"
         }
     }
 
@@ -124,6 +151,24 @@ enum ModelNames {
         s = s.replacingOccurrences(of: "_", with: " ")
         return s.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
             .replacingOccurrences(of: "Large-v3", with: "Large v3")
+    }
+}
+
+/// The model that transcribes without internet: its name, and download or delete.
+struct ModelView: View {
+    @State private var models = ModelStore.shared
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Model", value: ModelNames.pretty(models.model))
+                ModelStatusRow()
+            } footer: {
+                Text("Used when there's no internet. About 1.5 GB.")
+            }
+        }
+        .navigationTitle("On-Device Model")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

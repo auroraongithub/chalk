@@ -87,7 +87,7 @@ struct LectureView: View {
             ToolbarItem(placement: .topBarTrailing) {
               // one glass shape, the two icons close together
               HStack(spacing: 0) {
-                Button("Ask", systemImage: "text.bubble") { asking = true }
+                Button("Ask", systemImage: "questionmark.bubble") { asking = true }
                     .disabled(!NotesLink.isLinked || l.state != .done)
                     .frame(width: 38)
                 Menu {

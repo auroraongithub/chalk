@@ -214,7 +214,7 @@ struct FirstSubjectStep: View {
         Form {
             Section {
                 VStack(spacing: 8) {
-                    Image(systemName: "book.closed").font(.system(size: 48)).foregroundStyle(.tint)
+                    Image(systemName: "book").font(.system(size: 48)).foregroundStyle(.tint)
                     Text("Your First Subject").font(.title.bold())
                     Text("You can add more later.").foregroundStyle(.secondary)
                 }
