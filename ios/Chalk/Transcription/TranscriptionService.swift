@@ -88,6 +88,27 @@ final class TranscriptionService {
 
     private var retryTask: Task<Void, Never>?
 
+    /// Online transcription is timing out on a poor connection (not offline): the student is asked whether this
+    /// iPhone should do it instead. Offline, the iPhone takes over by itself.
+    var askSlow = false
+    enum SlowChoice { case iPhone, wait }
+    private var slowChoice: SlowChoice? { didSet { choiceAt = .now } }
+    private var choiceAt = Date.distantPast
+    private var slowFailures = 0
+
+    func choose(_ c: SlowChoice) {
+        slowChoice = c
+        askSlow = false
+        error = c == .wait ? "Waiting for a better connection." : nil
+        if c == .wait { retryLater(at: .now.addingTimeInterval(30)) } else { kick() }
+    }
+
+    private static func isSlow(_ e: Error) -> Bool {
+        let codes: Set<URLError.Code> = [.timedOut, .networkConnectionLost, .cannotConnectToHost, .dnsLookupFailed,
+                                         .secureConnectionFailed, .cannotFindHost]
+        return (e as? URLError).map { codes.contains($0.code) } ?? false
+    }
+
     /// When online transcription is back, if every online service is at its limit right now.
     static var onlineAgain: Date? {
         let waits = [(GroqEngine.key != nil, GroqEngine.waitUntil), (CloudflareEngine.token != nil, CloudflareEngine.waitUntil)]
@@ -174,7 +195,11 @@ final class TranscriptionService {
         let words = lecture(job.lecture)?.subject?.words ?? []
         let hint = words.isEmpty ? nil : String(words.joined(separator: ", ").prefix(600))
         // online: Groq, then Cloudflare once Groq's limit is reached; anything wrong and the phone does it instead
-        for (name, usable) in [("Groq", GroqEngine.usable), ("Cloudflare", CloudflareEngine.usable)] where usable {
+        var slow = false
+        // "Transcribe on iPhone" holds for ten minutes, then online is tried again
+        if slowChoice == .iPhone && Date().timeIntervalSince(choiceAt) > 600 { slowChoice = nil; slowFailures = 0 }
+        let online = slowChoice != .iPhone
+        for (name, usable) in [("Groq", GroqEngine.usable), ("Cloudflare", CloudflareEngine.usable)] where usable && online {
             let begin = Date()
             do {
                 var segs: [Segment]
@@ -197,9 +222,22 @@ final class TranscriptionService {
                 Log.add("piece \(job.n) of \(job.lecture) (\(name)): \(lines.count) lines, \(String(format: "%.1f", secs))s")
                 mark(job, lines: lines, files: files)
                 error = nil
+                slowFailures = 0
+                if slowChoice == .wait { slowChoice = nil }
                 return true
             } catch {
                 Log.add("\(name) failed for piece \(job.n): \(error.localizedDescription)")
+                if Self.isSlow(error) { slow = true }
+            }
+        }
+        if slow {
+            slowFailures += 1
+            // a poor connection: ask once before handing it to the iPhone (only worth asking with the model there)
+            if slowChoice == nil && slowFailures >= 2 && ModelStore.shared.isReady { askSlow = true }
+            if slowChoice != .iPhone {
+                error = ModelStore.shared.isReady ? "The connection is slow." : "Waiting for a better connection."
+                retryLater(at: .now.addingTimeInterval(30))
+                return false
             }
         }
         // the iPhone does one piece at a time; others wait their turn here

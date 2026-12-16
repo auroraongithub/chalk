@@ -115,6 +115,7 @@ struct RootView: View {
     @AppStorage("onboarded") private var onboarded = false
     @AppStorage("appearance") private var appearance = Appearance.system
     @State private var router = AppRouter.shared
+    @State private var service = TranscriptionService.shared
 
     var body: some View {
         Group {
@@ -127,6 +128,12 @@ struct RootView: View {
         // set on the window itself, so open sheets and covers (Settings) change at once too
         .onAppear { appearance.apply() }
         .onChange(of: appearance) { _, a in a.apply() }
+        .alert("Slow Connection", isPresented: $service.askSlow) {
+            Button("Transcribe on iPhone") { service.choose(.iPhone) }
+            Button("Keep Trying Online", role: .cancel) { service.choose(.wait) }
+        } message: {
+            Text("Transcribing online is taking too long. This iPhone can do it instead, but it may be less accurate when a class mixes languages.")
+        }
         .tint(Color(.label))
     }
 }

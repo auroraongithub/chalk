@@ -12,8 +12,6 @@ struct SettingsView: View {
     @State private var confirmAudio = false
     @State private var path: [String] = []
     @State private var service = TranscriptionService.shared
-    @State private var groqOn = GroqEngine.enabled
-    private var hasGroq: Bool { GroqEngine.key != nil || CloudflareEngine.token != nil }
     @State private var showLink = false
     @State private var linked = NotesLink.isLinked
     @AppStorage("appearance") private var appearance = Appearance.system
@@ -24,16 +22,11 @@ struct SettingsView: View {
         NavigationStack(path: $path) {
             Form {
                 Section {
-                    if hasGroq {
-                        Toggle(isOn: $groqOn) { Label("Transcribe Online", systemImage: "icloud") }
-                            .tint(.green)
-                            .onChange(of: groqOn) { GroqEngine.enabled = groqOn; service.kick() }
-                    }
                     NavigationLink(value: "model") {
                         LabeledContent {
                             Text(modelState)
                         } label: {
-                            Label("On-Device Model", systemImage: "iphone")
+                            Label("Offline Transcription", systemImage: "iphone")
                         }
                     }
                     if service.paused || service.pendingAll > 0 {
@@ -47,7 +40,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Transcription")
                 } footer: {
-                    Text(hasGroq ? "Online is faster. Without internet, this iPhone transcribes." : "Transcribed on this iPhone, offline.")
+                    Text("Classes are transcribed online. Without internet, this iPhone transcribes them.")
                 }
 
                 NotesSettingsSection(linked: $linked, showLink: $showLink)
@@ -191,13 +184,12 @@ struct ModelView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Model", value: ModelNames.pretty(models.model))
                 ModelStatusRow()
             } footer: {
-                Text("Used when there's no internet. About 1.5 GB.")
+                Text("Used without internet, or when you choose it on a slow connection. It may be less accurate when a class mixes languages. About 1.5 GB.")
             }
         }
-        .navigationTitle("On-Device Model")
+        .navigationTitle("Offline Transcription")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -220,7 +212,7 @@ struct ModelStatusRow: View {
                             models.deleteModel(models.model)
                         }
                     } message: {
-                        Text("Frees about 1.5 GB. Recordings and transcripts stay. Without it, transcripts are only made online with Groq, or after you download it again.")
+                        Text("Frees about 1.5 GB. Recordings and transcripts stay. Without it, classes are only transcribed online.")
                     }
             }
         case .missing:
@@ -250,6 +242,7 @@ struct DevView: View {
     @State private var prompt = Tuning.silencePromptMinutes
     @State private var stop = Tuning.silenceStopMinutes
     @State private var dev = Tuning.devMode
+    @State private var groqOn = GroqEngine.enabled
 
     var body: some View {
         Form {
@@ -282,12 +275,15 @@ struct DevView: View {
                 Stepper("Stop after \(Int(stop)) min", value: $stop, in: 2...120)
             }
             Section("Transcription") {
+                Toggle("Transcribe online", isOn: $groqOn)
+                    .onChange(of: groqOn) { GroqEngine.enabled = groqOn; service.kick() }
                 LabeledContent("Queue", value: "\(service.queue.count + (service.working == nil ? 0 : 1))")
                 LabeledContent("Last piece", value: String(format: "%.1f s", service.lastSeconds))
                 LabeledContent("Speed", value: String(format: "%.1f× real time", service.lastSpeed))
                 if let e = service.error { Text(e).foregroundStyle(.red) }
             }
             Section {
+                Button("Show Onboarding") { UserDefaults.standard.set(false, forKey: "onboarded") }
                 NavigationLink("Log") { LogView() }
                 Toggle("Developer mode", isOn: $dev)
             }

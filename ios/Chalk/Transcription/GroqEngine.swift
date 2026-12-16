@@ -11,9 +11,9 @@ enum GroqEngine {
         set { if let v = newValue, !v.isEmpty { Keychain.set(keyName, v) } else { Keychain.remove(keyName) } }
     }
 
-    /// Settings > Transcription > Use Groq When Online.
+    /// Online transcription is always on; only Developer settings can turn it off (to test the iPhone path).
     static var enabled: Bool {
-        get { UserDefaults.standard.object(forKey: "groq-on") as? Bool ?? true }
+        get { !Tuning.devMode || (UserDefaults.standard.object(forKey: "groq-on") as? Bool ?? true) }
         set { UserDefaults.standard.set(newValue, forKey: "groq-on") }
     }
 

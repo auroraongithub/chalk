@@ -187,7 +187,8 @@ struct ModelStep: View {
                 case .failed(let e):
                     Text(e).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
                 case .missing:
-                    Text("About 1.5 GB. Wi‑Fi recommended.").font(.footnote).foregroundStyle(.secondary)
+                    Text("About 1.5 GB. It may be less accurate when a class mixes languages.")
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
             }
         } buttons: {
