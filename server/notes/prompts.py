@@ -13,6 +13,8 @@ What matters:
 - Write everything in clear English. When the professor said something in Tagalog or Taglish, rephrase it in
   English; don't quote the original words or put them in quotation marks. Keep their meaning, examples and way of
   explaining, just in English.
+- You can't know the professor's gender: call them "the professor" (or "they"), never "he", "she", "sir" or
+  "ma'am", even when the students say "sir" or "ma'am" in the recording.
 - Output Markdown only, no preamble or closing remarks."""
 
 FORMAT = """
