@@ -3,6 +3,8 @@ import SwiftData
 import SwiftUI
 
 struct StartSheet: View {
+    /// Opened from a subject's page: that subject is picked, even from an earlier school year.
+    var preset: Subject? = nil
     var onStart: (Lecture) -> Void
     @Environment(\.modelContext) private var ctx
     @Environment(\.dismiss) private var dismiss
@@ -17,7 +19,11 @@ struct StartSheet: View {
     @State private var models = ModelStore.shared
 
     private var year: SchoolYear? { years.first }
-    private var subjects: [Subject] { (year?.subjects ?? []).sorted { $0.lastUsed > $1.lastUsed } }
+    private var subjects: [Subject] {
+        var all = (year?.subjects ?? []).sorted { $0.lastUsed > $1.lastUsed }
+        if let preset, !all.contains(where: { $0.persistentModelID == preset.persistentModelID }) { all.insert(preset, at: 0) }
+        return all
+    }
     private var subject: Subject? { subjects.first { $0.persistentModelID == subjectID } }
 
     var body: some View {
@@ -85,7 +91,7 @@ struct StartSheet: View {
                 Button("Add") { addTerm() }
             }
             .onAppear {
-                if subjectID == nil, let s = subjects.first {
+                if subjectID == nil, let s = preset ?? subjects.first {
                     subjectID = s.persistentModelID
                     termID = s.latestTerm?.persistentModelID
                 }

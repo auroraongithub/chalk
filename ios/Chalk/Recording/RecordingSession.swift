@@ -52,7 +52,11 @@ final class RecordingSession {
     func start(_ l: Lecture) throws {
         guard recorder == nil else { return }
         let files = LectureFiles(id: l.id)
-        let rec = Recorder(settings: .init(minPiece: Tuning.minPiece, maxPiece: Tuning.maxPiece))
+        // with Groq each piece comes back in about a second, so shorter pieces put text on screen sooner
+        // (Groq counts at least 10 s per request); custom lengths from Developer settings still win
+        let custom = UserDefaults.standard.object(forKey: "minPiece") != nil
+        let short = GroqEngine.usable && !custom
+        let rec = Recorder(settings: .init(minPiece: short ? 10 : Tuning.minPiece, maxPiece: short ? 15 : Tuning.maxPiece))
         rec.onPiece = { [weak self] n, t0, samples in
             // recorder queue: write the piece, then hand it over
             try? Wav.write(samples, to: files.pieceURL(n))

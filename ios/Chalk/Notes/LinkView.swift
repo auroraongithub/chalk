@@ -106,11 +106,16 @@ struct QRScanner: UIViewControllerRepresentable {
         let v = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], qualityLevel: .balanced,
                                           isHighlightingEnabled: true)
         v.delegate = context.coordinator
-        try? v.startScanning()
         return v
     }
 
-    func updateUIViewController(_ v: DataScannerViewController, context: Context) {}
+    // startScanning fails before the scanner is on screen, which left the camera showing but never reading codes
+    func updateUIViewController(_ v: DataScannerViewController, context: Context) {
+        guard !v.isScanning, !context.coordinator.done else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            if !v.isScanning { try? v.startScanning() }
+        }
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(found: found) }
 
@@ -121,6 +126,18 @@ struct QRScanner: UIViewControllerRepresentable {
         init(found: @escaping (String) -> Void) { self.found = found }
 
         func dataScanner(_ s: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
+            check(s, items)
+        }
+
+        func dataScanner(_ s: DataScannerViewController, didUpdate items: [RecognizedItem], allItems: [RecognizedItem]) {
+            check(s, items)
+        }
+
+        func dataScanner(_ s: DataScannerViewController, didTapOn item: RecognizedItem) {
+            check(s, [item])
+        }
+
+        private func check(_ s: DataScannerViewController, _ items: [RecognizedItem]) {
             guard !done else { return }
             for item in items {
                 if case .barcode(let b) = item, let v = b.payloadStringValue, v.hasPrefix("chalk://") {

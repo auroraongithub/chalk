@@ -129,11 +129,25 @@ enum ModelNames {
 
 struct ModelStatusRow: View {
     @State private var models = ModelStore.shared
+    @State private var confirmDelete = false
 
     var body: some View {
         switch models.phase {
         case .ready:
-            Label("Downloaded", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            HStack {
+                Label("Downloaded", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Spacer()
+                Button("Delete", role: .destructive) { confirmDelete = true }
+                    .buttonStyle(.borderless)
+                    .confirmationDialog("Delete the transcription model?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                        Button("Delete Model", role: .destructive) {
+                            Task { await WhisperEngine.shared.unload() }
+                            models.deleteModel(models.model)
+                        }
+                    } message: {
+                        Text("Frees about 1.5 GB. Recordings and transcripts stay. Without it, transcripts are only made online with Groq, or after you download it again.")
+                    }
+            }
         case .missing:
             Button("Download", systemImage: "arrow.down.circle") { Task { await models.download() } }
         case .downloading(let p):

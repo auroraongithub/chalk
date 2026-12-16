@@ -78,6 +78,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 final class AppRouter {
     static let shared = AppRouter()
     var open: String?
+    /// Set from anywhere to show the live recording screen (Home presents it).
+    var showLive = false
 }
 
 struct RootView: View {

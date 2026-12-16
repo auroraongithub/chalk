@@ -16,6 +16,8 @@ struct SubjectView: View {
     @State private var studying = false
     @State private var guides: [StudyStore.Guide] = []
     @State private var openGuide: StudyStore.Guide?
+    @State private var starting = false
+    @State private var session = RecordingSession.shared
 
     private var subject: Subject? {
         guard let id = PersistentIdentifier(storeID: storeID) else { return nil }
@@ -93,6 +95,17 @@ struct SubjectView: View {
                             .disabled(selection.isEmpty)
                     }
                 } else {
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) {
+                        // same as Home's button: a new recording for this subject, or back to the one running
+                        Button {
+                            if session.isRecording { AppRouter.shared.showLive = true } else { starting = true }
+                        } label: {
+                            Image(systemName: session.isRecording ? "waveform" : "plus")
+                        }
+                        .buttonStyle(.glassProminent)
+                        .accessibilityLabel(session.isRecording ? "Recording" : "New recording")
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Study", systemImage: "book") { studying = true }
                             .disabled(!NotesLink.isLinked || s.lectures.isEmpty)
@@ -112,6 +125,13 @@ struct SubjectView: View {
                         }
                     }
                 }
+            }
+            .sheet(isPresented: $starting) {
+                StartSheet(preset: s) { _ in
+                    starting = false
+                    AppRouter.shared.showLive = true
+                }
+                .presentationDetents([.medium, .large])
             }
             .alert("New term", isPresented: $addingTerm) {
                 TextField("Prelim, Midterm, Finals…", text: $name)

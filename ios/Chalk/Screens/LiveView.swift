@@ -72,12 +72,13 @@ struct LiveView: View {
                     Button("End", role: .destructive) { confirmEnd = true }
                         .buttonStyle(.glassProminent)
                         .tint(.red)
-                }
-            }
-            .confirmationDialog("End recording?", isPresented: $confirmEnd, titleVisibility: .visible) {
-                Button("End Recording", role: .destructive) {
-                    session.end()
-                    dismiss()
+                        // on the button, so the question comes out of End
+                        .confirmationDialog("End recording?", isPresented: $confirmEnd, titleVisibility: .visible) {
+                            Button("End Recording", role: .destructive) {
+                                session.end()
+                                dismiss()
+                            }
+                        }
                 }
             }
             .fullScreenCover(isPresented: $camera) {

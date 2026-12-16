@@ -198,12 +198,15 @@ struct LectureView: View {
                                 Button("Edit", systemImage: "pencil") { editing = line }
                                 Button(isMarked(line, l) ? "Unmark" : "Mark", systemImage: "flag") { toggleMark(line, l) }
                                 Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text }
+                                Divider()
+                                Button("Delete", systemImage: "trash", role: .destructive) { remove(line) }
                             }
                             .swipeActions(edge: .leading) {
                                 Button { toggleMark(line, l) } label: { Image(systemName: "flag.fill") }.tint(.orange)
                             }
                             .swipeActions(edge: .trailing) {
-                                Button { editing = line } label: { Image(systemName: "pencil") }
+                                Button(role: .destructive) { remove(line) } label: { Label("Delete", systemImage: "trash") }
+                                Button { editing = line } label: { Label("Edit", systemImage: "pencil") }
                             }
                             .id(line.id)
                     }
@@ -252,6 +255,11 @@ struct LectureView: View {
         }
         try? ctx.save()
         NotesSync.shared.kick(l.id)
+    }
+
+    /// Takes a line out of the transcript (the audio stays). Undo isn't offered, so it's a deliberate swipe or menu tap.
+    private func remove(_ line: Line) {
+        withAnimation { save(line, text: "") }
     }
 
     private func save(_ line: Line, text: String) {

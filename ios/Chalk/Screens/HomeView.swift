@@ -99,6 +99,9 @@ struct HomeView: View {
                     yearName = ""
                 }
             }
+            .onChange(of: router.showLive) { _, on in
+                if on { showLive = true; router.showLive = false }
+            }
             .onChange(of: router.open) { _, id in
                 if let id { path = [.lecture(id)]; router.open = nil }
             }

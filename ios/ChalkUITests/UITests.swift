@@ -94,6 +94,20 @@ final class SettingsUITests: XCTestCase {
     }
 }
 
+/// The subject page has its own button for a new recording, with that subject picked.
+final class SubjectUITests: XCTestCase {
+    func testNewRecordingFromSubject() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-screen", "subject"]
+        app.launch()
+        let plus = app.buttons["New recording"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 15))
+        plus.tap()
+        XCTAssertTrue(app.navigationBars["New Recording"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.images["checkmark"].exists || app.buttons.containing(NSPredicate(format: "label CONTAINS 'IT 212'")).firstMatch.exists)
+    }
+}
+
 /// The app itself syncing with a notes server (started by CI with a fake notes writer).
 final class NotesSyncUITests: XCTestCase {
     func testNotesArriveFromTheServer() throws {
