@@ -74,7 +74,6 @@ struct LectureView: View {
             }
         }
         .navigationTitle(l.displayTitle)
-        .navigationSubtitle(l.subject?.name ?? "")
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("View", selection: $tab) {
