@@ -118,7 +118,9 @@ struct RootView: View {
                 OnboardingView { onboarded = true }
             }
         }
-        .preferredColorScheme(appearance.scheme)
+        // set on the window itself, so open sheets and covers (Settings) change at once too
+        .onAppear { appearance.apply() }
+        .onChange(of: appearance) { _, a in a.apply() }
         .tint(Color(.label))
     }
 }
@@ -134,6 +136,18 @@ enum Appearance: String, CaseIterable, Identifiable {
         case .dark: "Dark"
         }
     }
+    /// Every window of the app follows this, including what's shown over it.
+    @MainActor func apply() {
+        let style: UIUserInterfaceStyle = switch self {
+        case .system: .unspecified
+        case .light: .light
+        case .dark: .dark
+        }
+        for scene in UIApplication.shared.connectedScenes {
+            for w in (scene as? UIWindowScene)?.windows ?? [] { w.overrideUserInterfaceStyle = style }
+        }
+    }
+
     var scheme: ColorScheme? {
         switch self {
         case .system: nil
