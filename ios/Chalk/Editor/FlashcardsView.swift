@@ -37,14 +37,20 @@ struct FlashcardsView: View {
                     }
                     .disabled(cards.count < 2)
                 }
-                ToolbarItemGroup(placement: .bottomBar) {
+                ToolbarItem(placement: .bottomBar) {
                     Button("Previous", systemImage: "chevron.left") { go(-1) }
                         .disabled(current == 0)
-                    Spacer()
+                }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) {
                     Text("\(current + 1) of \(cards.count)")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)
-                    Spacer()
+                        .fixedSize()
+                }
+                .sharedBackgroundVisibility(.hidden)
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) {
                     Button("Next", systemImage: "chevron.right") { go(1) }
                         .disabled(current >= cards.count - 1)
                 }
