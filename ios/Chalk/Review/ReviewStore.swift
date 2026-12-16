@@ -194,6 +194,12 @@ final class ReviewStore {
         save()
     }
 
+    /// A deleted class's cards.
+    func forgetClass(_ lectureID: String) {
+        saved.cards = saved.cards.filter { !$0.key.hasPrefix(lectureID + "|") }
+        save()
+    }
+
     func forget(_ ids: [String]) {
         for id in ids { saved.cards.removeValue(forKey: id) }
         save()

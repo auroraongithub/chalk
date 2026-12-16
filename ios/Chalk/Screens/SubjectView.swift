@@ -159,12 +159,7 @@ struct SubjectView: View {
             }
             .confirmationDialog(selection.count == 1 ? "Delete this class?" : "Delete \(selection.count) classes?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
-                    for l in s.lectures where selection.contains(l.id) && RecordingSession.shared.lecture?.id != l.id {
-                        TranscriptionService.shared.forget(l.id)
-                        LectureFiles(id: l.id).delete()
-                        ctx.delete(l)
-                    }
-                    try? ctx.save()
+                    for l in s.lectures where selection.contains(l.id) { ClassDelete.run(l, ctx: ctx) }
                     selection = []
                     editMode = .inactive
                 }

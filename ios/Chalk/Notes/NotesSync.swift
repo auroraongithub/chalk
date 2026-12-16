@@ -65,7 +65,7 @@ final class NotesSync {
 
     /// Push whatever is new for a class. Safe to call often.
     func kick(_ id: String) {
-        guard NotesLink.isLinked, !Demo.isOn else { return }
+        guard NotesLink.isLinked, !Demo.isOn, !LectureFiles.isGone(id) else { return }
         if busy.contains(id) { again.insert(id); return }
         busy.insert(id)
         Task {
@@ -181,7 +181,7 @@ final class NotesSync {
 
     /// Checks one class on the computer; brings notes back when they're ready.
     func poll(_ id: String) async {
-        guard let api = NotesAPI.current else { return }
+        guard let api = NotesAPI.current, !LectureFiles.isGone(id) else { return }
         let files = LectureFiles(id: id)
         guard let o = try? await api.json("GET", "s/\(id)?notes=1"), let m = o["meta"] as? [String: Any] else { return }
         var s = files.loadSync()
@@ -234,7 +234,16 @@ final class NotesSync {
 
     // MARK: actions from the class page
 
+    /// A deleted class: drop its pending sends.
+    func forget(_ id: String) {
+        pending[id]?.cancel()
+        pending[id] = nil
+        again.remove(id)
+        bump(id)
+    }
+
     func saveEdited(_ id: String, _ md: String) {
+        guard !LectureFiles.isGone(id) else { return }
         let files = LectureFiles(id: id)
         files.notes = md
         MarkdownExport.shared.changed(id)

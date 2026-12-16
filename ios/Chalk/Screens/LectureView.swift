@@ -227,11 +227,9 @@ struct LectureView: View {
         .confirmationDialog("Delete this class?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 player.stop()
-                TranscriptionService.shared.forget(l.id)
-                        LectureFiles(id: l.id).delete()
-                ctx.delete(l)
-                try? ctx.save()
+                // leave the page first, so nothing on it reads the class after it's gone
                 dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { ClassDelete.run(l, ctx: ctx) }
             }
         } message: {
             Text("The recording, transcript and notes are removed from this iPhone.")

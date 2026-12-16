@@ -1,3 +1,4 @@
+import SwiftData
 import Foundation
 
 /// One transcribed line.
@@ -31,9 +32,14 @@ struct LectureFiles {
 
     var dir: URL {
         let u = Self.root.appending(path: id, directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        // a deleted class's folder isn't made again by work that was still running (late saves, syncs)
+        if !Self.isGone(id) { try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true) }
         return u
     }
+
+    private nonisolated(unsafe) static var gone: Set<String> = []
+    private static let lock = NSLock()
+    static func isGone(_ id: String) -> Bool { lock.withLock { gone.contains(id) } }
 
     var audio: URL { dir.appending(path: "audio.m4a") }
     /// A recording added to the class later ("Continue Recording"); joined onto audio.m4a at End.
@@ -60,10 +66,26 @@ struct LectureFiles {
     }
 
     func delete() {
+        Self.lock.withLock { _ = Self.gone.insert(id) }
         try? FileManager.default.removeItem(at: dir)
     }
 
     var audioSize: Int64 {
         (try? FileManager.default.attributesOfItem(atPath: audio.path)[.size] as? Int64) ?? 0
+    }
+}
+
+/// Deletes a class everywhere: stops its transcription and syncing first, so nothing writes it back.
+@MainActor
+enum ClassDelete {
+    static func run(_ l: Lecture, ctx: ModelContext) {
+        let id = l.id
+        guard RecordingSession.shared.lecture?.id != id else { return }
+        TranscriptionService.shared.forget(id)
+        NotesSync.shared.forget(id)
+        ReviewStore.shared.forgetClass(id)
+        LectureFiles(id: id).delete()
+        ctx.delete(l)
+        try? ctx.save()
     }
 }
