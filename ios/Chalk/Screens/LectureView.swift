@@ -9,6 +9,7 @@ struct LectureView: View {
     @Query private var found: [Lecture]
     @State private var pieces: [Piece] = []
     @State private var player = AudioPlayer()
+    @State private var sendStatus: String?
     @State private var editing: Line?
     @State private var renaming = false
     @State private var title = ""
@@ -58,6 +59,19 @@ struct LectureView: View {
         }
         .onChange(of: service.revision[id]) { reload() }
         .onChange(of: sync.revision[id]) { loadNotes() }
+        .alert(sendStatus ?? "", isPresented: Binding(get: { sendStatus != nil && sendStatus != "Sending…" },
+                                                       set: { if !$0 { sendStatus = nil } })) {
+            Button("OK") { sendStatus = nil }
+        }
+        .overlay(alignment: .top) {
+            if sendStatus == "Sending…" {
+                Label("Sending recording…", systemImage: "arrow.up.circle")
+                    .font(.footnote.weight(.medium))
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .glassEffect()
+                    .padding(.top, 8)
+            }
+        }
         .onDisappear {
             player.stop()
             NoteTimes.shared.seek = nil
@@ -127,14 +141,19 @@ struct LectureView: View {
                             Task { await service.rerun(l); reload() }
                         }
                         Button("Send Recording to Notes Server", systemImage: "arrow.up.circle") {
+                            sendStatus = "Sending…"
                             Task {
-                                guard let api = NotesAPI.current,
-                                      let d = try? Data(contentsOf: LectureFiles(id: l.id).audio) else { return }
+                                guard let api = NotesAPI.current else { sendStatus = "Not linked to a notes server."; return }
+                                guard let d = try? Data(contentsOf: LectureFiles(id: l.id).audio) else { sendStatus = "No recording found."; return }
                                 await NotesSync.shared.push(l.id)
                                 do {
-                                    _ = try await api.raw("PUT", "s/\(l.id)/recording", body: d, contentType: "audio/mp4", timeout: 600)
+                                    _ = try await api.raw("PUT", "s/\(l.id)/recording", body: d, contentType: "audio/mp4", timeout: 900)
+                                    sendStatus = "Sent (\(d.count / 1_000_000) MB)."
                                     Log.add("recording sent: \(d.count) bytes")
-                                } catch { Log.add("recording send failed: \(error)") }
+                                } catch {
+                                    sendStatus = "Couldn't send: \(error.localizedDescription)"
+                                    Log.add("recording send failed: \(error)")
+                                }
                             }
                         }
                     }
