@@ -56,7 +56,7 @@ actor WhisperEngine {
         for r in results {
             for s in r.segments {
                 if s.noSpeechProb > 0.7 && s.avgLogprob < -0.8 { continue }
-                let text = Self.clean(s.text)
+                let text = Self.unloop(Self.clean(s.text))
                 if text.isEmpty || Self.junk(text) { continue }
                 if out.last?.text == text { continue }
                 out.append(Segment(start: Double(s.start), end: Double(s.end), text: text))
@@ -66,13 +66,13 @@ actor WhisperEngine {
     }
 
     /// Speech-level audio somewhere in the piece (RMS over 0.01 in any half second).
-    static func loud(_ samples: [Float]) -> Bool {
+    static func loud(_ samples: [Float], over level: Float = 0.01) -> Bool {
         let w = 8000
         var i = 0
         while i < samples.count {
             let part = samples[i..<min(i + w, samples.count)]
             let rms = (part.reduce(0) { $0 + $1 * $1 } / Float(max(part.count, 1))).squareRoot()
-            if rms > 0.01 { return true }
+            if rms > level { return true }
             i += w
         }
         return false
@@ -86,9 +86,41 @@ actor WhisperEngine {
         return t
     }
 
+    /// Lines Whisper is known to make up over silence or noise (from its YouTube subtitle training).
     static func junk(_ s: String) -> Bool {
         let l = s.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
-        let bad = ["thank you", "thanks for watching", "you", "subscribe", "please subscribe", "music", ""]
-        return bad.contains(l) || (s.hasPrefix("[") && s.hasSuffix("]")) || (s.hasPrefix("(") && s.hasSuffix(")"))
+        let bad: Set<String> = ["thank you", "thank you so much", "thank you very much", "thanks", "thanks for watching",
+                                "thank you for watching", "thanks for listening", "thank you for listening", "you", "bye",
+                                "bye bye", "subscribe", "please subscribe", "like and subscribe", "music", "applause",
+                                "salamat", "salamat po", "salamat sa panonood", "maraming salamat", "okay", ""]
+        if bad.contains(l) { return true }
+        let made = ["subtitles by", "subtitled by", "amara.org", "please like and subscribe", "don't forget to subscribe",
+                    "see you in the next video", "thanks for watching", "thank you for watching", "transcribed by",
+                    "captions by"]
+        if made.contains(where: l.contains) { return true }
+        return (s.hasPrefix("[") && s.hasSuffix("]")) || (s.hasPrefix("(") && s.hasSuffix(")")) || s.allSatisfy { "♪♫ .".contains($0) }
+    }
+
+    /// Whisper sometimes gets stuck saying the same few words over and over: a run of one to four words
+    /// is kept at most twice in a row.
+    static func unloop(_ s: String) -> String {
+        var w = s.split(separator: " ").map(String.init)
+        guard w.count >= 6 else { return s }
+        let before = w.count
+        for size in 1...4 {
+            var out: [String] = []
+            for word in w {
+                out.append(word)
+                let n = out.count
+                if n >= size * 3 {
+                    let a = out[(n - size)...].map { $0.lowercased() }
+                    let b = out[(n - 2 * size)..<(n - size)].map { $0.lowercased() }
+                    let c = out[(n - 3 * size)..<(n - 2 * size)].map { $0.lowercased() }
+                    if a == b && b == c { out.removeLast(size) }
+                }
+            }
+            w = out
+        }
+        return w.count == before ? s : w.joined(separator: " ")
     }
 }

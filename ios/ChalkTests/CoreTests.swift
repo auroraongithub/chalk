@@ -76,6 +76,11 @@ final class TranscriptTests: XCTestCase {
         XCTAssertTrue(WhisperEngine.junk("Thank you."))
         XCTAssertTrue(WhisperEngine.junk("[Music]"))
         XCTAssertFalse(WhisperEngine.junk("Thank you for the question, so ang sagot is"))
+        XCTAssertTrue(WhisperEngine.junk("Subtitles by the Amara.org community"))
+        XCTAssertTrue(WhisperEngine.junk("Salamat sa panonood!"))
+        XCTAssertEqual(WhisperEngine.unloop("so the the the the the answer is yes okay"), "so the the answer is yes okay")
+        XCTAssertEqual(WhisperEngine.unloop("ito na nga ito na nga ito na nga ito na nga"), "ito na nga ito na nga")
+        XCTAssertEqual(WhisperEngine.unloop("ano ano yung tanong ninyo kanina"), "ano ano yung tanong ninyo kanina")
         XCTAssertEqual(WhisperEngine.clean("<|startoftranscript|> hello <|en|>"), "hello")
     }
 

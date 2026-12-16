@@ -47,7 +47,7 @@ enum GroqEngine {
         return URLSession(configuration: c)
     }()
 
-    static func transcribe(wav: URL, language: String?) async throws -> [Segment] {
+    static func transcribe(wav: URL, language: String?, prompt: String? = nil) async throws -> [Segment] {
         guard let key else { throw NSError(domain: "groq", code: 1, userInfo: [NSLocalizedDescriptionKey: "No Groq key"]) }
         let audio = try Data(contentsOf: wav)
         let b = "chalk-\(UUID().uuidString)"
@@ -59,6 +59,7 @@ enum GroqEngine {
         field("response_format", "verbose_json")
         field("temperature", "0")
         if let language { field("language", language) }
+        if let prompt, !prompt.isEmpty { field("prompt", prompt) }
         body.append(Data("--\(b)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"piece.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))
         body.append(audio)
         body.append(Data("\r\n--\(b)--\r\n".utf8))
@@ -93,6 +94,7 @@ enum GroqEngine {
                 var text: String
                 var no_speech_prob: Double?
                 var avg_logprob: Double?
+                var compression_ratio: Double?
             }
             var segments: [S]?
         }
@@ -100,7 +102,9 @@ enum GroqEngine {
         var out: [Segment] = []
         for s in r.segments ?? [] {
             if (s.no_speech_prob ?? 0) > 0.7 && (s.avg_logprob ?? 0) < -0.8 { continue }
-            let text = WhisperEngine.clean(s.text)
+            // very repetitive text with low confidence is a loop, not speech
+            if (s.compression_ratio ?? 0) > 2.6 && (s.avg_logprob ?? 0) < -0.6 { continue }
+            let text = WhisperEngine.unloop(WhisperEngine.clean(s.text))
             if text.isEmpty || WhisperEngine.junk(text) { continue }
             if out.last?.text == text { continue }
             out.append(Segment(start: s.start, end: s.end, text: text))

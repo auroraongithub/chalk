@@ -163,13 +163,30 @@ final class TranscriptionService {
             return true
         }
         let pieceT0 = files.loadPieces().first { $0.n == job.n }?.t0 ?? 0
+        // nothing but silence (a break, the phone in a bag): no need to send it anywhere
+        // (a low bar: a professor far from the phone is quiet but still speech)
+        if !WhisperEngine.loud(samples, over: 0.003) {
+            Log.add("piece \(job.n) of \(job.lecture): silent, skipped")
+            mark(job, lines: [], files: files)
+            return true
+        }
+        // the subject's word list helps Groq spell names and terms the way the student writes them
+        let words = lecture(job.lecture)?.subject?.words ?? []
+        let hint = words.isEmpty ? nil : String(words.joined(separator: ", ").prefix(600))
         // online: Groq, then Cloudflare once Groq's limit is reached; anything wrong and the phone does it instead
         for (name, usable) in [("Groq", GroqEngine.usable), ("Cloudflare", CloudflareEngine.usable)] where usable {
             let begin = Date()
             do {
-                let segs = name == "Groq"
-                    ? try await GroqEngine.transcribe(wav: wav, language: Tuning.language)
-                    : try await CloudflareEngine.transcribe(wav: wav, language: Tuning.language)
+                var segs: [Segment]
+                if name == "Groq" {
+                    segs = try await GroqEngine.transcribe(wav: wav, language: Tuning.language, prompt: hint)
+                    // a hint can make Whisper drop Taglish speech: if it came back empty, ask again without one
+                    if segs.isEmpty && hint != nil {
+                        segs = try await GroqEngine.transcribe(wav: wav, language: Tuning.language)
+                    }
+                } else {
+                    segs = try await CloudflareEngine.transcribe(wav: wav, language: Tuning.language)
+                }
                 let secs = Date().timeIntervalSince(begin)
                 lastSeconds = secs
                 lastSpeed = (Double(samples.count) / Recorder.rate) / max(secs, 0.01)
@@ -211,9 +228,8 @@ final class TranscriptionService {
         let pieces = files.loadPieces()
         let t0 = pieces.first { $0.n == job.n }?.t0 ?? 0
         let tail = pieces.filter { $0.n < job.n }.flatMap(\.lines).suffix(4).map(\.text).joined(separator: " ")
-        let words = (l?.subject?.words ?? []).joined(separator: ", ")
         var prompt = ""
-        if !words.isEmpty { prompt += (l?.subject?.name ?? "") + ". " + words + ". " }
+        if !words.isEmpty { prompt += (l?.subject?.name ?? "") + ". " + words.joined(separator: ", ") + ". " }
         prompt += tail.isEmpty ? "Sige class, so ang topic natin today is" : String(tail.suffix(300))
 
         let begin = Date()
