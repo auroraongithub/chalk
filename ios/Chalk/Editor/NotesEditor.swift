@@ -166,15 +166,23 @@ struct BlockRow: View {
         }
         // a highlighted line gets room around its text; the colour spills into the margin so the text stays aligned
         .padding(.vertical, highlighted ? 4 : 0)
-        .padding(.leading, CGFloat(row.depth) * 22)
+        .padding(.leading, CGFloat(indent) * 22)
         .padding(.top, topPad)
         .padding(.vertical, row.kind == .callout ? 0 : 1)
         .background(background)
         // a callout's box reaches 8 pt below its last line; keep a clear gap past that
         .padding(.top, highlighted ? 14 : 0)
         .overlay(alignment: .trailing) { if showsHandle { DragHandle(id: row.id, doc: doc) } }
-        .contextMenu { if !readOnly { BlockActions(doc: doc, id: row.id, more: { menuFor = row.id }) } }
+        .contextMenu {
+            if !readOnly {
+                if row.kind == .image { ImageActions(doc: doc, row: row) }
+                else { BlockActions(doc: doc, id: row.id, more: { menuFor = row.id }) }
+            }
+        }
     }
+
+    /// Lines inside a callout sit level with the box's edge, not one step in.
+    private var indent: Int { max(0, row.depth - (doc.calloutColor(row.id) != nil ? 1 : 0)) }
 
     private var highlighted: Bool {
         guard let c = row.color, c.hasSuffix("_bg") else { return false }
@@ -274,11 +282,8 @@ struct BlockRow: View {
         case .empty:
             Color.clear.frame(height: 12)
         case .callout:
-            HStack(spacing: 6) {
-                Text(row.icon ?? "💡")
-                Spacer(minLength: 0)
-            }
-            .padding(.top, 8)
+            // the box's top edge; the icon stays in the Markdown for Notion but isn't shown here
+            Color.clear.frame(height: 4).padding(.top, 4)
         case .columns:
             Label("Columns", systemImage: "rectangle.split.3x1").font(.caption).foregroundStyle(.tertiary)
         case .column:
@@ -332,7 +337,7 @@ struct BlockRow: View {
         } else if highlighted, let c = row.color {
             // same edges and corners as a callout, so the two line up
             RoundedRectangle(cornerRadius: 8).fill(bgColor(c))
-                .padding(.leading, CGFloat(row.depth) * 22)
+                .padding(.leading, CGFloat(indent) * 22)
                 .padding(.top, topPad)
                 .padding(.horizontal, -10)
         }
@@ -360,6 +365,26 @@ private struct DragHandle: View {
             }
             .offset(x: 21)
             .accessibilityLabel("Move block")
+    }
+}
+
+/// The long-press menu of an image.
+private struct ImageActions: View {
+    let doc: EditorDocument
+    let row: Row
+
+    var body: some View {
+        if row.width != nil {
+            Button("Full Width", systemImage: "arrow.left.and.right") { doc.setWidth(row.id, nil) }
+        }
+        Button("Duplicate", systemImage: "plus.square.on.square") { doc.duplicate(row.id) }
+        Button("Move Up", systemImage: "arrow.up") { withAnimation(.smooth) { doc.move(row.id, up: true) } }
+        Button("Move Down", systemImage: "arrow.down") { withAnimation(.smooth) { doc.move(row.id, up: false) } }
+        Divider()
+        Button("Delete", systemImage: "trash", role: .destructive) {
+            if doc.selectedImage == row.id { doc.selectedImage = nil }
+            withAnimation(.smooth) { doc.delete(row.id) }
+        }
     }
 }
 

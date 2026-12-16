@@ -51,6 +51,22 @@ final class EditorUITests: XCTestCase {
     }
 }
 
+/// Holding an image opens its menu, and Delete takes it out of the notes.
+final class ImageUITests: XCTestCase {
+    func testHoldImageToDelete() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-screen", "notes-image"]
+        app.launch()
+        let image = app.images["ER diagram"]
+        XCTAssertTrue(image.waitForExistence(timeout: 15))
+        image.press(forDuration: 1.2)
+        let delete = app.buttons["Delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5), "no menu on hold")
+        delete.tap()
+        XCTAssertTrue(image.waitForNonExistence(timeout: 5), "image still there")
+    }
+}
+
 /// The app itself syncing with a notes server (started by CI with a fake notes writer).
 final class NotesSyncUITests: XCTestCase {
     func testNotesArriveFromTheServer() throws {
