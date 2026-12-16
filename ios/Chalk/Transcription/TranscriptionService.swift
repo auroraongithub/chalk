@@ -3,7 +3,8 @@ import Observation
 import SwiftData
 import UIKit
 
-/// Transcribes pieces one at a time, in order, for any class (live, or catching up afterwards).
+/// Transcribes pieces in order for any class (live, or catching up afterwards): several at once when an online
+/// service is doing it, one at a time on the iPhone.
 /// A piece waits on disk as pieces/<n>.wav until it's done, so nothing is lost if the app is closed.
 @MainActor
 @Observable
@@ -16,7 +17,13 @@ final class TranscriptionService {
     }
 
     private(set) var queue: [Job] = []
-    private(set) var working: Job?
+    /// Pieces being transcribed right now.
+    private(set) var active: Set<Job> = []
+    var working: Job? { active.first }
+    /// The on-device model runs one piece at a time.
+    private var deviceBusy = false
+    /// Online services take several pieces at once.
+    private let onlineWidth = 4
     /// Bumped whenever a class's transcript changes; views reload on it.
     private(set) var revision: [String: Int] = [:]
     private(set) var lastSeconds: Double = 0
@@ -51,7 +58,7 @@ final class TranscriptionService {
     func enqueue(_ lecture: String, _ n: Int) {
         gone.remove(lecture)
         let j = Job(lecture: lecture, n: n)
-        if !queue.contains(j) && working != j { queue.append(j) }
+        if !queue.contains(j) && !active.contains(j) { queue.append(j) }
         kick()
     }
 
@@ -73,10 +80,10 @@ final class TranscriptionService {
     }
 
     /// Pieces waiting across all classes.
-    var pendingAll: Int { queue.count + (working == nil ? 0 : 1) }
+    var pendingAll: Int { queue.count + active.count }
 
     func pending(_ lecture: String) -> Int {
-        queue.filter { $0.lecture == lecture }.count + (working?.lecture == lecture ? 1 : 0)
+        queue.filter { $0.lecture == lecture }.count + active.filter { $0.lecture == lecture }.count
     }
 
     private var retryTask: Task<Void, Never>?
@@ -119,13 +126,22 @@ final class TranscriptionService {
                 if (a.lecture == live) != (b.lecture == live) { return a.lecture == live }
                 return (a.lecture, a.n) < (b.lecture, b.n)
             }
-            let job = queue.removeFirst()
-            working = job
-            let ok = await run(job)
-            working = nil
-            if !ok {
-                // model missing or failed to load: keep the piece for later
-                queue.insert(job, at: 0)
+            let width = GroqEngine.usable || CloudflareEngine.usable ? onlineWidth : 1
+            var batch: [Job] = []
+            while batch.count < width, !queue.isEmpty { batch.append(queue.removeFirst()) }
+            active.formUnion(batch)
+            let failed: [Job] = await withTaskGroup(of: (Job, Bool).self) { g in
+                for job in batch { g.addTask { (job, await self.run(job)) } }
+                var out: [Job] = []
+                for await (job, ok) in g {
+                    active.remove(job)
+                    if !ok { out.append(job) }
+                }
+                return out
+            }
+            if !failed.isEmpty {
+                // model missing or failed to load: keep the pieces for later
+                queue.insert(contentsOf: failed.sorted { ($0.lecture, $0.n) < ($1.lecture, $1.n) }, at: 0)
                 return
             }
         }
@@ -169,6 +185,10 @@ final class TranscriptionService {
                 Log.add("\(name) failed for piece \(job.n): \(error.localizedDescription)")
             }
         }
+        // the iPhone does one piece at a time; others wait their turn here
+        while deviceBusy { try? await Task.sleep(for: .milliseconds(200)) }
+        deviceBusy = true
+        defer { deviceBusy = false }
         let store = ModelStore.shared
         guard let folder = store.folder else {
             if let w = Self.onlineAgain {
@@ -239,8 +259,9 @@ final class TranscriptionService {
         if !Tuning.keepPieces && !keepAudio && !recording { try? FileManager.default.removeItem(at: files.pieceURL(job.n)) }
         if let l = lecture(job.lecture) {
             l.piecesDone = pieces.filter(\.done).count
-            // this job is still `working`, so look only at what's left in the queue
-            if l.state == .transcribing && !queue.contains(where: { $0.lecture == job.lecture }) {
+            // done when nothing of this class is waiting or still being transcribed alongside this piece
+            let others = active.contains { $0 != job && $0.lecture == job.lecture }
+            if l.state == .transcribing && !others && !queue.contains(where: { $0.lecture == job.lecture }) {
                 l.state = .done
                 if !NotesLink.isLinked { Notify.transcriptReady(l) }
             }

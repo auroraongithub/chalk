@@ -45,7 +45,10 @@ enum CloudflareEngine {
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200 else {
             let msg = String(data: d.prefix(300), encoding: .utf8) ?? ""
-            if code == 429 || msg.contains("3036") || msg.lowercased().contains("neurons") {
+            if code == 429 && !(msg.contains("3036") || msg.lowercased().contains("neurons")) {
+                // too many at once: back off for a moment
+                waitUntil = Date().addingTimeInterval(5)
+            } else if msg.contains("3036") || msg.lowercased().contains("neurons") {
                 // the free daily allowance is used up: it comes back at midnight UTC
                 var utc = Calendar(identifier: .gregorian)
                 utc.timeZone = TimeZone(identifier: "UTC")!

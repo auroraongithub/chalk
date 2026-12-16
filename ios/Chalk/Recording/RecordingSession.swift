@@ -130,7 +130,9 @@ final class RecordingSession {
 
     func pieceDone(_ id: String, lines new: [Line]) {
         guard lecture?.id == id, !new.isEmpty else { return }
+        // pieces can finish out of order when several are transcribed at once
         lines.append(contentsOf: new)
+        lines.sort { $0.t < $1.t }
         updateActivity()
     }
 

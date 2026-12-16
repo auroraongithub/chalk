@@ -73,7 +73,8 @@ enum GroqEngine {
             // over the limit: wait as long as Groq says (or a few minutes), then try it again
             let h = resp as? HTTPURLResponse
             let secs = (h?.value(forHTTPHeaderField: "retry-after")).flatMap(Double.init) ?? 300
-            waitUntil = Date().addingTimeInterval(min(max(secs, 30), 6 * 3600))
+            // a per-minute limit says a few seconds; the hourly audio limit says much longer
+            waitUntil = Date().addingTimeInterval(min(max(secs, 1), 6 * 3600))
             Log.add("groq limit reached, waiting \(Int(secs))s")
         }
         guard code == 200 else {
