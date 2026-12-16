@@ -52,6 +52,7 @@ Done and tested: notes writer with `claude -p`, pairing with a QR link code (`py
 - Real-phone checks (locked recording, live text while locked, Live Activity and Mark on the lock screen, recording after a call, Neural Engine speed, notes sync and editor on the phone): the app isn't on the iPhone yet. Installing it needs Sean's Apple ID in Sideloadly (Needs Sean 1), and the iPhone wasn't connected to this PC when checked (2026-12-16). Everything else was tested in CI, the simulator, and against nijika. Once it's installed and the phone is connected, these can be run from this PC with the iphone tools.
 
 ## Known limits
+- WhisperKit on the CI Mac once returned an empty transcript for the Taglish clip (1 of 4 runs, same code; the rerun found 8/10 words). Worth watching on the phone: an empty piece should be transcribed again.
 - Live text needs the Neural Engine to keep up while locked; if it doesn't on the 16 Pro, pieces wait on disk and are transcribed when the app is opened.
 - The local faster-whisper server engine can't use the PC's GPU right now (cuBLAS 12 missing next to CUDA 13); not needed, the phone transcribes.
 
