@@ -82,10 +82,10 @@ struct LectureView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 112)
+                .frame(width: 96)
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Ask", systemImage: "bubble.left.and.text.bubble.right") { asking = true }
+                Button("Ask", systemImage: "text.bubble") { asking = true }
                     .disabled(!NotesLink.isLinked || l.state != .done)
             }
             ToolbarItem(placement: .topBarTrailing) {
