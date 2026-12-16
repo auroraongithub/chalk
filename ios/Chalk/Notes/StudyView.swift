@@ -39,51 +39,55 @@ enum StudyStore {
     }
 }
 
-/// Make a study guide for a subject: pick the classes (a term or all), optionally what to focus on.
+/// Make a study guide for a subject: tick the classes it covers, optionally say what to focus on.
 struct StudySheet: View {
     let subject: Subject
     var preselected: [String] = []
     var onMade: (StudyStore.Guide) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var scope = "all"
+    @State private var picked: Set<String> = []
     @State private var focus = ""
     @State private var working = false
     @State private var error: String?
     @State private var job: Task<Void, Never>?
 
-    private var lectures: [Lecture] {
-        if !preselected.isEmpty { return subject.lectures.filter { preselected.contains($0.id) } }
-        if scope == "all" { return subject.lectures }
-        return subject.sortedTerms.first { $0.name == scope }?.lectures ?? []
-    }
+    private var ready: [Lecture] { subject.lectures.filter { $0.state == .done } }
+    private var chosen: [Lecture] { ready.filter { picked.contains($0.id) }.sorted { $0.started < $1.started } }
 
     var body: some View {
         NavigationStack {
-            Form {
-                if preselected.isEmpty {
-                    Picker("Classes", selection: $scope) {
-                        Text("All Terms").tag("all")
-                        ForEach(subject.sortedTerms) { Text($0.name).tag($0.name) }
-                    }
-                }
+            List {
                 Section {
-                    LabeledContent("Classes", value: "\(lectures.filter { $0.state == .done }.count)")
-                } footer: {
-                    Text("Uses the notes of each class, or its transcript if it has no notes.")
+                    TextField("Focus, like only what's on the quiz", text: $focus, axis: .vertical)
                 }
-                Section("Focus") {
-                    TextField("Optional, e.g. only what's on the quiz", text: $focus, axis: .vertical)
+                ForEach(subject.sortedTerms.reversed()) { term in
+                    let ls = term.sortedLectures
+                    let ids = Set(ls.filter { $0.state == .done }.map(\.id))
+                    Section {
+                        ForEach(ls) { l in row(l) }
+                    } header: {
+                        HStack {
+                            Text(term.name)
+                            Spacer()
+                            if !ids.isEmpty {
+                                Button(ids.isSubset(of: picked) ? "None" : "All") {
+                                    if ids.isSubset(of: picked) { picked.subtract(ids) } else { picked.formUnion(ids) }
+                                }
+                                .font(.subheadline)
+                                .textCase(nil)
+                            }
+                        }
+                    }
                 }
                 if working {
                     Section {
-                        HStack { ProgressView(); Text("Making study guide…").padding(.leading, 6) }
-                    } footer: {
-                        Text("This can take a minute.")
+                        HStack { ProgressView(); Text("Making the study guide…").padding(.leading, 6) }
                     }
                 }
                 if let error { Section { Text(error).foregroundStyle(.red) } }
             }
-            .navigationTitle("Study")
+            .disabled(working)
+            .navigationTitle(picked.isEmpty ? "Study" : "Study \(chosen.count) \(chosen.count == 1 ? "Class" : "Classes")")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -95,18 +99,44 @@ struct StudySheet: View {
                             .tint(.red)
                     } else {
                         Button("Make", systemImage: "checkmark") { make() }
-                            .disabled(lectures.filter { $0.state == .done }.isEmpty || !NotesLink.isLinked)
+                            .disabled(chosen.isEmpty || !NotesLink.isLinked)
                     }
                 }
             }
+            .onAppear {
+                guard picked.isEmpty else { return }
+                picked = Set(preselected.isEmpty ? ready.map(\.id) : preselected)
+            }
         }
+    }
+
+    private func row(_ l: Lecture) -> some View {
+        let on = picked.contains(l.id)
+        let usable = l.state == .done
+        return Button {
+            if on { picked.remove(l.id) } else { picked.insert(l.id) }
+        } label: {
+            HStack(spacing: 14) {
+                SessionWave(lecture: l)
+                Text(l.displayTitle).foregroundStyle(.primary)
+                Spacer()
+                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(on ? Color.primary : Color.secondary)
+            }
+        }
+        .disabled(!usable)
+        .opacity(usable ? 1 : 0.4)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func make() {
         working = true
         error = nil
-        let ids = lectures.filter { $0.state == .done }.sorted { $0.started < $1.started }.map(\.id)
-        let title = preselected.isEmpty ? (scope == "all" ? "All Terms" : scope) : "\(ids.count) Classes"
+        let ids = chosen.map(\.id)
+        // name it after the term when the picks are exactly one term's classes
+        let termName = subject.sortedTerms.first { t in Set(t.lectures.filter { $0.state == .done }.map(\.id)) == Set(ids) }?.name
+        let title = Set(ids) == Set(ready.map(\.id)) && subject.sortedTerms.count > 1 ? "All Terms" : (termName ?? "\(ids.count) Classes")
         job = Task {
             do {
                 let md = try await NotesSync.shared.study(ids: ids, subject: subject.name, focus: focus)

@@ -117,10 +117,11 @@ struct SubjectView: View {
                         .accessibilityLabel(session.isRecording ? "Recording" : "New recording")
                     }
                     ToolbarItem(placement: .topBarTrailing) {
+                      // one glass shape, the two icons close together
+                      HStack(spacing: 0) {
                         Button("Study", systemImage: "book") { studying = true }
                             .disabled(!NotesLink.isLinked || s.lectures.isEmpty)
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
+                            .frame(width: 38)
                         Menu {
                             Button("Select", systemImage: "checkmark.circle") { editMode = .active }
                             Button("New Term", systemImage: "plus") { addingTerm = true }
@@ -133,6 +134,8 @@ struct SubjectView: View {
                         } label: {
                             Image(systemName: "ellipsis")
                         }
+                        .frame(width: 38)
+                      }
                     }
                 }
             }
@@ -254,10 +257,12 @@ struct WordListView: View {
                 HStack {
                     TextField("Add a name or term", text: $new)
                         .onSubmit(add)
-                    Button("Add", action: add).disabled(new.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Add", systemImage: "plus", action: add)
+                        .labelStyle(.iconOnly)
+                        .disabled(new.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-            } footer: {
-                Text("Helps spell names and terms correctly in this subject's transcripts.")
+            } header: {
+                Text("Spelled right in transcripts").textCase(nil)
             }
             Section {
                 ForEach(subject.words, id: \.self) { Text($0) }
