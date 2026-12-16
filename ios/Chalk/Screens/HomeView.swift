@@ -104,13 +104,23 @@ struct HomeView: View {
                 }
             }
             .sheet(isPresented: $showStart) {
-                StartSheet { lecture in
+                StartSheet(preset: lectures.first?.subject) { lecture in
                     showStart = false
                     showLive = true
                 }
                 .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
+            .onAppear {
+                StartRequest.shared.handler = {
+                    showSettings = false
+                    if session.isRecording { showLive = true } else { path = []; showStart = true }
+                }
+                if StartRequest.shared.pending {
+                    StartRequest.shared.pending = false
+                    StartRequest.shared.handler?()
+                }
+            }
             .fullScreenCover(isPresented: $showLive) { LiveView() }
             .alert("New school year", isPresented: $newYear) {
                 TextField("Name", text: $yearName)

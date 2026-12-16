@@ -7,6 +7,19 @@ import WidgetKit
 struct ChalkWidgetsBundle: WidgetBundle {
     var body: some Widget {
         LectureLiveActivity()
+        RecordControl()
+    }
+}
+
+/// Control Center, Lock Screen and Action button control.
+struct RecordControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "chalk.record") {
+            ControlWidgetButton(action: RecordClassIntent()) {
+                Label("Record Class", systemImage: "record.circle")
+            }
+        }
+        .displayName("Record Class")
     }
 }
 
