@@ -62,7 +62,7 @@ final class RecordingSession {
         // with Groq each piece comes back in about a second, so shorter pieces put text on screen sooner
         // (Groq counts at least 10 s per request); custom lengths from Developer settings still win
         let custom = UserDefaults.standard.object(forKey: "minPiece") != nil
-        let short = GroqEngine.usable && !custom
+        let short = (GroqEngine.usable || CloudflareEngine.usable) && !custom
         let rec = Recorder(settings: .init(minPiece: short ? 10 : Tuning.minPiece, maxPiece: short ? 15 : Tuning.maxPiece),
                            startPiece: firstPiece, startTime: fromTime)
         rec.onPiece = { [weak self] n, t0, samples in

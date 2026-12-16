@@ -327,9 +327,9 @@ struct ProgressRow: View {
         VStack(alignment: .leading, spacing: 6) {
             if lecture.state == .recording {
                 Label("Recording", systemImage: "record.circle").foregroundStyle(.red)
-            } else if !models.isReady && !GroqEngine.usable {
-                if let w = GroqEngine.waitUntil, GroqEngine.limited {
-                    Label("Groq's free limit was reached. This continues by itself at \(w.formatted(date: .omitted, time: .shortened)), or download the model in Settings to continue now.", systemImage: "clock")
+            } else if !models.isReady && !GroqEngine.usable && !CloudflareEngine.usable {
+                if let w = TranscriptionService.onlineAgain {
+                    Label("The free online limit was reached. This continues by itself at \(w.formatted(date: .omitted, time: .shortened)), or download the model in Settings to continue now.", systemImage: "clock")
                         .font(.subheadline)
                 } else {
                     Label("Download the transcription model in Settings to make this transcript.", systemImage: "arrow.down.circle")

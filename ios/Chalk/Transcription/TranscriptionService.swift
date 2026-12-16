@@ -81,6 +81,14 @@ final class TranscriptionService {
 
     private var retryTask: Task<Void, Never>?
 
+    /// When online transcription is back, if every online service is at its limit right now.
+    static var onlineAgain: Date? {
+        let waits = [(GroqEngine.key != nil, GroqEngine.waitUntil), (CloudflareEngine.token != nil, CloudflareEngine.waitUntil)]
+            .filter { $0.0 }.map(\.1)
+        guard !waits.isEmpty, waits.allSatisfy({ ($0 ?? .distantPast) > .now }) else { return nil }
+        return waits.compactMap { $0 }.min()
+    }
+
     private func retryLater(at date: Date) {
         retryTask?.cancel()
         retryTask = Task { [weak self] in
@@ -139,31 +147,33 @@ final class TranscriptionService {
             return true
         }
         let pieceT0 = files.loadPieces().first { $0.n == job.n }?.t0 ?? 0
-        // online with a Groq key: much faster than the phone; anything wrong and the phone does it instead
-        if GroqEngine.usable {
+        // online: Groq, then Cloudflare once Groq's limit is reached; anything wrong and the phone does it instead
+        for (name, usable) in [("Groq", GroqEngine.usable), ("Cloudflare", CloudflareEngine.usable)] where usable {
             let begin = Date()
             do {
-                let segs = try await GroqEngine.transcribe(wav: wav, language: Tuning.language)
+                let segs = name == "Groq"
+                    ? try await GroqEngine.transcribe(wav: wav, language: Tuning.language)
+                    : try await CloudflareEngine.transcribe(wav: wav, language: Tuning.language)
                 let secs = Date().timeIntervalSince(begin)
                 lastSeconds = secs
                 lastSpeed = (Double(samples.count) / Recorder.rate) / max(secs, 0.01)
-                lastEngine = "Groq"
+                lastEngine = name
                 let lines = segs.enumerated().map { i, s in
                     Line(id: "\(job.n)-\(i)", t: pieceT0 + s.start, e: pieceT0 + s.end, text: s.text)
                 }
-                Log.add("piece \(job.n) of \(job.lecture) (groq): \(lines.count) lines, \(String(format: "%.1f", secs))s")
+                Log.add("piece \(job.n) of \(job.lecture) (\(name)): \(lines.count) lines, \(String(format: "%.1f", secs))s")
                 mark(job, lines: lines, files: files)
                 error = nil
                 return true
             } catch {
-                Log.add("groq failed for piece \(job.n), using the iPhone: \(error.localizedDescription)")
+                Log.add("\(name) failed for piece \(job.n): \(error.localizedDescription)")
             }
         }
         let store = ModelStore.shared
         guard let folder = store.folder else {
-            if let w = GroqEngine.waitUntil, GroqEngine.limited {
+            if let w = Self.onlineAgain {
                 // Groq's hourly limit: the pieces wait on the phone and carry on by themselves when it lifts
-                error = "Groq limit reached. Continues at \(w.formatted(date: .omitted, time: .shortened)), or download the model to continue now."
+                error = "Online limit reached. Continues at \(w.formatted(date: .omitted, time: .shortened)), or download the model to continue now."
                 retryLater(at: w)
             } else {
                 error = "Transcription model not downloaded"

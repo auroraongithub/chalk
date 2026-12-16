@@ -520,7 +520,11 @@ class H(BaseHTTPRequestHandler):
         if p == ["transcribe"] and method == "GET":
             # the phone sends its audio straight to Groq when online; the key lives in groq_key.txt next to this file
             key = read_secret({"key_file": "groq_key.txt", "key_env": "GROQ_API_KEY"}, "key")
-            return self.reply(200, {"groq_key": key or None, "model": "whisper-large-v3-turbo"})
+            # Cloudflare Workers AI takes over when Groq's free limit is reached (CF_ACCOUNT_ID, CF_API_TOKEN in .env)
+            acct = read_secret({"v_env": "CF_ACCOUNT_ID"}, "v")
+            tok = read_secret({"v_env": "CF_API_TOKEN"}, "v")
+            cf = {"account": acct, "token": tok} if acct and tok else None
+            return self.reply(200, {"groq_key": key or None, "cloudflare": cf, "model": "whisper-large-v3-turbo"})
         if p == ["info"] and method == "GET":
             return self.reply(200, {
                 "app": "chalk",

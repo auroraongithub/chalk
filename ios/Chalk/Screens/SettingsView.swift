@@ -12,7 +12,7 @@ struct SettingsView: View {
     @State private var path: [String] = []
     @State private var service = TranscriptionService.shared
     @State private var groqOn = GroqEngine.enabled
-    private var hasGroq: Bool { GroqEngine.key != nil }
+    private var hasGroq: Bool { GroqEngine.key != nil || CloudflareEngine.token != nil }
     @State private var showLink = false
     @State private var linked = NotesLink.isLinked
     @AppStorage("appearance") private var appearance = Appearance.system
@@ -24,7 +24,7 @@ struct SettingsView: View {
                     LabeledContent("Model", value: ModelNames.pretty(models.model))
                     ModelStatusRow()
                     if hasGroq {
-                        Toggle("Use Groq When Online", isOn: $groqOn)
+                        Toggle("Transcribe Online", isOn: $groqOn)
                             .onChange(of: groqOn) { GroqEngine.enabled = groqOn; service.kick() }
                     }
                     if service.paused || service.pendingAll > 0 {
@@ -37,7 +37,7 @@ struct SettingsView: View {
                     Text("Transcription")
                 } footer: {
                     Text(hasGroq
-                         ? "Online, audio is sent to Groq, which is much faster. Offline, transcripts are made on this iPhone."
+                         ? "Online, audio is sent to Groq (or Cloudflare past Groq's free limit), which is much faster. Offline, transcripts are made on this iPhone."
                          : "Transcripts are made on this iPhone and work offline.")
                 }
 

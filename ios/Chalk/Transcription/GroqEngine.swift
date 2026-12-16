@@ -31,6 +31,13 @@ enum GroqEngine {
         guard let api = NotesAPI.current, let o = try? await api.json("GET", "transcribe", timeout: 10) else { return }
         let k = o["groq_key"] as? String
         if k != key { key = k; Log.add(k == nil ? "groq key removed" : "groq key received") }
+        let cf = o["cloudflare"] as? [String: String]
+        let t = cf?["token"], a = cf?["account"]
+        if t != CloudflareEngine.token || a != CloudflareEngine.account {
+            CloudflareEngine.token = t
+            CloudflareEngine.account = a
+            Log.add(t == nil ? "cloudflare token removed" : "cloudflare token received")
+        }
     }
 
     private static let session: URLSession = {

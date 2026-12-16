@@ -121,6 +121,10 @@ class T(unittest.TestCase):
             f.write("# keys\nGROQ_API_KEY=gsk_test\n")
         try:
             self.assertEqual(call("GET", "/api/transcribe")[1]["groq_key"], "gsk_test")
+            self.assertIsNone(call("GET", "/api/transcribe")[1]["cloudflare"])
+            with open(kp, "a") as f:
+                f.write("CF_ACCOUNT_ID=acct1\nCF_API_TOKEN=cf_test\n")
+            self.assertEqual(call("GET", "/api/transcribe")[1]["cloudflare"], {"account": "acct1", "token": "cf_test"})
         finally:
             os.remove(kp)
 
