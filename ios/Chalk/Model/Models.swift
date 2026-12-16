@@ -30,7 +30,7 @@ final class Subject {
 
     var sortedTerms: [Term] { terms.sorted { $0.created < $1.created } }
     var latestTerm: Term? { sortedTerms.last }
-    var lectures: [Lecture] { terms.flatMap(\.lectures) }
+    var lectures: [Lecture] { terms.flatMap(\.lectures).filter { !$0.isDeleted } }
     var lastUsed: Date { lectures.map(\.started).max() ?? created }
 }
 
@@ -47,7 +47,7 @@ final class Term {
         self.subject = subject
     }
 
-    var sortedLectures: [Lecture] { lectures.sorted { $0.started > $1.started } }
+    var sortedLectures: [Lecture] { lectures.filter { !$0.isDeleted }.sorted { $0.started > $1.started } }
 }
 
 enum LectureState: String, Codable {

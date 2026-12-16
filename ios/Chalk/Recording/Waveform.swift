@@ -125,6 +125,10 @@ struct SessionWave: View {
     @State private var peaks: [Float]?
 
     var body: some View {
+        if lecture.isGone { EmptyView() } else { wave }
+    }
+
+    private var wave: some View {
         WaveformView(peaks: Waveform.resample(peaks ?? Array(repeating: 0.12, count: bars), bars), spacing: 0.5)
             .opacity(peaks == nil ? 0.35 : 1)
             .frame(width: 40, height: 24)

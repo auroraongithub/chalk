@@ -167,6 +167,11 @@ struct LectureRow: View {
     var showSubject = false
 
     var body: some View {
+        // a list can draw a row once more after its class was deleted: draw nothing then
+        if lecture.isGone { EmptyView() } else { row }
+    }
+
+    private var row: some View {
         HStack(spacing: 14) {
             SessionWave(lecture: lecture)
             VStack(alignment: .leading, spacing: 2) {

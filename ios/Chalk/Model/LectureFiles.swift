@@ -85,7 +85,14 @@ enum ClassDelete {
         NotesSync.shared.forget(id)
         ReviewStore.shared.forgetClass(id)
         LectureFiles(id: id).delete()
+        // take it out of its term first, so lists built from the term drop it at once
+        l.term = nil
         ctx.delete(l)
         try? ctx.save()
     }
+}
+
+extension Lecture {
+    /// Deleted, or about to be: reading its fields now would crash.
+    var isGone: Bool { isDeleted || modelContext == nil || LectureFiles.isGone(id) }
 }
