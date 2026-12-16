@@ -447,7 +447,7 @@ class H(BaseHTTPRequestHandler):
     def cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 
     def reply(self, code, obj=None, raw=None, ctype="application/json"):
         body = raw if raw is not None else json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -487,6 +487,9 @@ class H(BaseHTTPRequestHandler):
 
     def do_PUT(self):
         self.route("PUT")
+
+    def do_DELETE(self):
+        self.route("DELETE")
 
     def route(self, method):
         u = urlparse(self.path)
@@ -566,6 +569,8 @@ class H(BaseHTTPRequestHandler):
                 try:
                     md = notes_writer.study(CFG.get("notes") or {}, str(b.get("subject") or classes[0][0]["subject"]),
                                             classes, str(b.get("focus") or ""))
+                    if (jload(jp) or {}).get("state") == "stopped":
+                        return
                     jsave(jp, {"id": jid, "state": "ready", "md": md, "ids": ids, "subject": b.get("subject")})
                 except Exception as e:
                     traceback.print_exc()
@@ -573,6 +578,17 @@ class H(BaseHTTPRequestHandler):
 
             threading.Thread(target=run_study, daemon=True).start()
             return self.reply(200, {"id": jid})
+        if len(p) == 2 and p[0] == "study" and method == "DELETE":
+            if not re.fullmatch(r"[0-9a-f-]{10,40}", p[1]):
+                raise KeyError(p[1])
+            jp = os.path.join(DATA, "study", p[1] + ".json")
+            o = jload(jp)
+            if o is None:
+                raise KeyError(p[1])
+            if o.get("state") == "working":
+                o["state"] = "stopped"
+                jsave(jp, o)
+            return self.reply(200, {"ok": True})
         if len(p) == 2 and p[0] == "study" and method == "GET":
             if not re.fullmatch(r"[0-9a-f-]{10,40}", p[1]):
                 raise KeyError(p[1])

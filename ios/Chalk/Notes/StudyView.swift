@@ -49,6 +49,7 @@ struct StudySheet: View {
     @State private var focus = ""
     @State private var working = false
     @State private var error: String?
+    @State private var job: Task<Void, Never>?
 
     private var lectures: [Lecture] {
         if !preselected.isEmpty { return subject.lectures.filter { preselected.contains($0.id) } }
@@ -85,10 +86,17 @@ struct StudySheet: View {
             .navigationTitle("Study")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { job?.cancel(); dismiss() }
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Make", systemImage: "checkmark") { make() }
-                        .disabled(working || lectures.filter { $0.state == .done }.isEmpty || !NotesLink.isLinked)
+                    if working {
+                        Button("Stop", systemImage: "stop.fill") { job?.cancel() }
+                            .tint(.red)
+                    } else {
+                        Button("Make", systemImage: "checkmark") { make() }
+                            .disabled(lectures.filter { $0.state == .done }.isEmpty || !NotesLink.isLinked)
+                    }
                 }
             }
         }
@@ -99,7 +107,7 @@ struct StudySheet: View {
         error = nil
         let ids = lectures.filter { $0.state == .done }.sorted { $0.started < $1.started }.map(\.id)
         let title = preselected.isEmpty ? (scope == "all" ? "All Terms" : scope) : "\(ids.count) Classes"
-        Task {
+        job = Task {
             do {
                 let md = try await NotesSync.shared.study(ids: ids, subject: subject.name, focus: focus)
                 let g = StudyStore.Guide(id: Lecture.newID(), title: focus.isEmpty ? title : "\(title): \(focus)", created: .now)
@@ -107,6 +115,8 @@ struct StudySheet: View {
                 working = false
                 dismiss()
                 onMade(g)
+            } catch is CancellationError {
+                working = false
             } catch {
                 working = false
                 self.error = error.localizedDescription
