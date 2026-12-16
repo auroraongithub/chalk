@@ -55,6 +55,8 @@ struct HomeView: View {
             .listStyle(.sidebar)
             .page()
             .navigationTitle("Chalk")
+            // the title stays put in the bar instead of jumping between the bar and the list
+            .toolbarTitleDisplayMode(.inlineLarge)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Classes, transcripts")
             .navigationDestination(for: Route.self) { r in
                 switch r {

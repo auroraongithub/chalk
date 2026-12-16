@@ -197,9 +197,10 @@ struct BlockRow: View {
             leading
             content
             if !cards.isEmpty {
-                Button("Practice", systemImage: "rectangle.on.rectangle.angled") { doc.practicing = cards }
-                    .labelStyle(.iconOnly)
-                    .font(.body.weight(.medium))
+                Button { doc.practicing = cards } label: {
+                    Label("Practice \(cards.count)", systemImage: "rectangle.on.rectangle.angled")
+                }
+                    .font(.subheadline.weight(.semibold))
                     .frame(minWidth: 44, minHeight: 32)
                     .contentShape(Rectangle())
             }
