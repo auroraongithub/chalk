@@ -101,13 +101,12 @@ struct WaveformView: View {
             guard n > 0 else { return }
             let step = size.width / CGFloat(n)
             let w = max(1.5, step * (1 - spacing))
-            let ink = ctx.resolve(Color.primary)
             for (i, p) in peaks.enumerated() {
                 let h = max(w, CGFloat(p) * size.height)
                 let r = CGRect(x: CGFloat(i) * step + (step - w) / 2, y: (size.height - h) / 2, width: w, height: h)
                 let played = progress.map { (Double(i) + 0.5) / Double(n) <= $0 } ?? true
                 ctx.opacity = played ? 1 : 0.22
-                ctx.fill(Path(roundedRect: r, cornerRadius: w / 2), with: .color(ink))
+                ctx.fill(Path(roundedRect: r, cornerRadius: w / 2), with: .color(.primary))
             }
             if let progress {
                 ctx.opacity = 1
