@@ -502,6 +502,10 @@ class H(BaseHTTPRequestHandler):
             return self.reply(400, {"error": str(e)})
 
     def api(self, method, p, q):
+        if p == ["transcribe"] and method == "GET":
+            # the phone sends its audio straight to Groq when online; the key lives in groq_key.txt next to this file
+            key = read_secret({"key_file": "groq_key.txt", "key_env": "GROQ_API_KEY"}, "key")
+            return self.reply(200, {"groq_key": key or None, "model": "whisper-large-v3-turbo"})
         if p == ["info"] and method == "GET":
             return self.reply(200, {
                 "app": "chalk",

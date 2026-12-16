@@ -112,6 +112,18 @@ class T(unittest.TestCase):
         self.assertEqual((st, o["token"]), (200, "test-token"))
         self.assertEqual(call("POST", "/api/pair", {"code": code}, token=None)[0], 403)  # one use
 
+    def test_groq_key_for_linked_phones_only(self):
+        self.assertEqual(call("GET", "/api/transcribe", token=None)[0], 401)
+        kp = os.path.join(TMP, "groq_key.txt")
+        st, o = call("GET", "/api/transcribe")
+        self.assertEqual((st, o["groq_key"]), (200, None))
+        with open(kp, "w") as f:
+            f.write("gsk_test\n")
+        try:
+            self.assertEqual(call("GET", "/api/transcribe")[1]["groq_key"], "gsk_test")
+        finally:
+            os.remove(kp)
+
     def test_info(self):
         st, o = call("GET", "/api/info")
         self.assertTrue(o["claude"]["ok"])

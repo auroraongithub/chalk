@@ -28,8 +28,28 @@ final class TranscriptionService {
 
     private var running = false
     private var failures: [Job: Int] = [:]
+    /// Classes deleted while their pieces were queued or being transcribed.
+    private var gone: Set<String> = []
+    /// "Groq" or "iPhone": where the last piece was transcribed.
+    private(set) var lastEngine = ""
+
+    /// Paused by the user: pieces wait on disk until transcribing is resumed (also after a restart).
+    private(set) var paused = UserDefaults.standard.bool(forKey: "transcribe-paused")
+
+    func setPaused(_ p: Bool) {
+        paused = p
+        UserDefaults.standard.set(p, forKey: "transcribe-paused")
+        if !p { kick() }
+    }
+
+    /// A class was deleted: drop its waiting pieces and ignore the one being transcribed.
+    func forget(_ lecture: String) {
+        gone.insert(lecture)
+        queue.removeAll { $0.lecture == lecture }
+    }
 
     func enqueue(_ lecture: String, _ n: Int) {
+        gone.remove(lecture)
         let j = Job(lecture: lecture, n: n)
         if !queue.contains(j) && working != j { queue.append(j) }
         kick()
@@ -52,12 +72,15 @@ final class TranscriptionService {
         try? context.save()
     }
 
+    /// Pieces waiting across all classes.
+    var pendingAll: Int { queue.count + (working == nil ? 0 : 1) }
+
     func pending(_ lecture: String) -> Int {
         queue.filter { $0.lecture == lecture }.count + (working?.lecture == lecture ? 1 : 0)
     }
 
     func kick() {
-        guard !running, !disabled else { return }
+        guard !running, !disabled, !paused else { return }
         running = true
         Task { await loop() }
     }
@@ -69,7 +92,7 @@ final class TranscriptionService {
             running = false
             if bg != .invalid { UIApplication.shared.endBackgroundTask(bg) }
         }
-        while !queue.isEmpty {
+        while !queue.isEmpty && !paused {
             // the class being recorded goes first, then older pieces in order
             let live = RecordingSession.shared.lecture?.id
             queue.sort { a, b in
@@ -98,9 +121,31 @@ final class TranscriptionService {
     private func run(_ job: Job) async -> Bool {
         let files = LectureFiles(id: job.lecture)
         let wav = files.pieceURL(job.n)
+        if gone.contains(job.lecture) { return true }
         guard let samples = Wav.read(wav) else {
             mark(job, lines: [], files: files)
             return true
+        }
+        let pieceT0 = files.loadPieces().first { $0.n == job.n }?.t0 ?? 0
+        // online with a Groq key: much faster than the phone; anything wrong and the phone does it instead
+        if GroqEngine.usable {
+            let begin = Date()
+            do {
+                let segs = try await GroqEngine.transcribe(wav: wav, language: Tuning.language)
+                let secs = Date().timeIntervalSince(begin)
+                lastSeconds = secs
+                lastSpeed = (Double(samples.count) / Recorder.rate) / max(secs, 0.01)
+                lastEngine = "Groq"
+                let lines = segs.enumerated().map { i, s in
+                    Line(id: "\(job.n)-\(i)", t: pieceT0 + s.start, e: pieceT0 + s.end, text: s.text)
+                }
+                Log.add("piece \(job.n) of \(job.lecture) (groq): \(lines.count) lines, \(String(format: "%.1f", secs))s")
+                mark(job, lines: lines, files: files)
+                error = nil
+                return true
+            } catch {
+                Log.add("groq failed for piece \(job.n), using the iPhone: \(error.localizedDescription)")
+            }
         }
         let store = ModelStore.shared
         guard let folder = store.folder else {
@@ -129,6 +174,7 @@ final class TranscriptionService {
             let secs = Date().timeIntervalSince(begin)
             lastSeconds = secs
             lastSpeed = (Double(samples.count) / Recorder.rate) / max(secs, 0.01)
+            lastEngine = "iPhone"
             let lines = segs.enumerated().map { i, s in
                 Line(id: "\(job.n)-\(i)", t: t0 + s.start, e: t0 + s.end, text: s.text)
             }
@@ -152,6 +198,8 @@ final class TranscriptionService {
     }
 
     private func mark(_ job: Job, lines: [Line], files: LectureFiles, keepAudio: Bool = false) {
+        // deleted meanwhile: writing now would bring its folder back
+        if gone.contains(job.lecture) || (context != nil && lecture(job.lecture) == nil) { return }
         var pieces = files.loadPieces()
         if let i = pieces.firstIndex(where: { $0.n == job.n }) {
             pieces[i].lines = lines

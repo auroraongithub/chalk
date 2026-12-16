@@ -10,6 +10,9 @@ struct SettingsView: View {
     @State private var dev = Tuning.devMode
     @State private var confirmAudio = false
     @State private var path: [String] = []
+    @State private var service = TranscriptionService.shared
+    @State private var groqOn = GroqEngine.enabled
+    private var hasGroq: Bool { GroqEngine.key != nil }
     @State private var showLink = false
     @State private var linked = NotesLink.isLinked
     @AppStorage("appearance") private var appearance = Appearance.system
@@ -20,10 +23,22 @@ struct SettingsView: View {
                 Section {
                     LabeledContent("Model", value: ModelNames.pretty(models.model))
                     ModelStatusRow()
+                    if hasGroq {
+                        Toggle("Use Groq When Online", isOn: $groqOn)
+                            .onChange(of: groqOn) { GroqEngine.enabled = groqOn; service.kick() }
+                    }
+                    if service.paused || service.pendingAll > 0 {
+                        Button(service.paused ? "Resume Transcribing" : "Pause Transcribing",
+                               systemImage: service.paused ? "play.fill" : "pause.fill") {
+                            service.setPaused(!service.paused)
+                        }
+                    }
                 } header: {
                     Text("Transcription")
                 } footer: {
-                    Text("Transcripts are made on this iPhone and work offline.")
+                    Text(hasGroq
+                         ? "Online, audio is sent to Groq, which is much faster. Offline, transcripts are made on this iPhone."
+                         : "Transcripts are made on this iPhone and work offline.")
                 }
 
                 Section("Appearance") {

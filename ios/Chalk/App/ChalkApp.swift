@@ -42,6 +42,7 @@ struct ChalkApp: App {
                 .onChange(of: phase) {
                     if phase == .active && !Demo.isOn {
                         NotesSync.shared.kickAll()
+                        Task { await GroqEngine.refreshKey(); TranscriptionService.shared.kick() }
                         NotesSync.shared.startPolling()
                     }
                 }

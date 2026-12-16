@@ -78,6 +78,19 @@ final class TranscriptTests: XCTestCase {
         XCTAssertEqual(WhisperEngine.clean("<|startoftranscript|> hello <|en|>"), "hello")
     }
 
+    func testGroqResponse() throws {
+        let json = """
+        {"text":"x","segments":[
+          {"start":0.0,"end":2.5,"text":" Okay good morning class.","no_speech_prob":0.01,"avg_logprob":-0.2},
+          {"start":2.5,"end":4.0,"text":" Thank you.","no_speech_prob":0.1,"avg_logprob":-0.3},
+          {"start":4.0,"end":6.0,"text":" hmm","no_speech_prob":0.9,"avg_logprob":-1.2},
+          {"start":6.0,"end":9.0,"text":" Today naman, normalization.","no_speech_prob":0.02,"avg_logprob":-0.25}]}
+        """
+        let segs = try GroqEngine.parse(Data(json.utf8))
+        XCTAssertEqual(segs.map(\.text), ["Okay good morning class.", "Today naman, normalization."])
+        XCTAssertEqual(segs[1].start, 6.0)
+    }
+
     func testLoudOnlyWithSpeechLevelAudio() {
         XCTAssertFalse(WhisperEngine.loud([Float](repeating: 0.001, count: 16000 * 30)))
         var s = [Float](repeating: 0, count: 16000 * 30)

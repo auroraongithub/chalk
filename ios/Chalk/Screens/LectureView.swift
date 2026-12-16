@@ -169,7 +169,8 @@ struct LectureView: View {
         .confirmationDialog("Delete this class?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 player.stop()
-                LectureFiles(id: l.id).delete()
+                TranscriptionService.shared.forget(l.id)
+                        LectureFiles(id: l.id).delete()
                 ctx.delete(l)
                 try? ctx.save()
                 dismiss()
@@ -292,19 +293,26 @@ struct TranscriptRow: View {
 struct ProgressRow: View {
     let lecture: Lecture
     @State private var models = ModelStore.shared
+    @State private var service = TranscriptionService.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if lecture.state == .recording {
                 Label("Recording", systemImage: "record.circle").foregroundStyle(.red)
-            } else if !models.isReady {
+            } else if !models.isReady && !GroqEngine.usable {
                 Label("Download the transcription model in Settings to make this transcript.", systemImage: "arrow.down.circle")
                     .font(.subheadline)
             } else {
                 HStack {
-                    Text("Transcribing")
+                    Text(service.paused ? "Transcribing Paused" : "Transcribing")
                     Spacer()
                     Text("\(lecture.piecesDone) of \(lecture.pieces)").foregroundStyle(.secondary).monospacedDigit()
+                    // pausing keeps every piece on the iPhone; Resume picks up where it stopped
+                    Button(service.paused ? "Resume" : "Pause", systemImage: service.paused ? "play.fill" : "pause.fill") {
+                        service.setPaused(!service.paused)
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
                 }
                 ProgressView(value: Double(lecture.piecesDone), total: Double(max(lecture.pieces, 1)))
             }

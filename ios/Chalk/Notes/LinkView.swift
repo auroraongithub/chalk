@@ -18,7 +18,7 @@ struct LinkView: View {
                 VStack(spacing: 10) {
                     Image(systemName: "doc.text").font(.system(size: 48)).foregroundStyle(.tint)
                     Text("Notes").font(.title.bold())
-                    Text("Chalk turns each transcript into study notes on your computer. On the computer, run Chalk and show the link code, then scan it here.")
+                    Text("Your notes computer turns each transcript into study notes. Show the link code on it and scan it here. You can skip this and do it later in Settings.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                 }
@@ -88,6 +88,8 @@ struct LinkView: View {
                 try await NotesLink.link(p)
                 working = false
                 NotesSync.shared.kickAll()
+                await GroqEngine.refreshKey()
+                TranscriptionService.shared.kick()
                 onDone()
             } catch {
                 working = false

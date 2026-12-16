@@ -21,7 +21,7 @@ struct NotesPane: View {
                 ContentUnavailableView {
                     Label("No Notes", systemImage: "doc.text")
                 } description: {
-                    Text("Set up notes to get study notes from this class.")
+                    Text("Notes are optional. Your transcripts work without them. To get study notes after class, link your notes computer.")
                 } actions: {
                     Button("Set Up Notes") { showLink = true }.buttonStyle(.glassProminent)
                 }
