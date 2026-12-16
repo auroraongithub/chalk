@@ -220,10 +220,15 @@ final class RecordingSession {
     // MARK: Live Activity
 
     private func startActivity(_ l: Lecture) {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { Log.add("live activity: turned off in Settings"); return }
         let attrs = LectureActivityAttributes(subject: l.subject?.name ?? "Class")
         let state = LectureActivityAttributes.ContentState(started: started, lastLine: "", marks: 0, paused: false, bars: [])
-        activity = try? Activity.request(attributes: attrs, content: .init(state: state, staleDate: nil))
+        do {
+            activity = try Activity.request(attributes: attrs, content: .init(state: state, staleDate: nil))
+            Log.add("live activity: started")
+        } catch {
+            Log.add("live activity: \(error)")
+        }
     }
 
     private func updateActivity() {
