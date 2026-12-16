@@ -82,7 +82,7 @@ def wait(sid, states, timeout=20):
     end = time.time() + timeout
     while time.time() < end:
         _, o = call("GET", "/api/s/" + sid)
-        if o["meta"]["state"] in states:
+        if "meta" in o and o["meta"]["state"] in states:
             return o
         time.sleep(0.1)
     raise AssertionError("still " + o["meta"]["state"] + " " + str(o["meta"].get("notes_state")))
