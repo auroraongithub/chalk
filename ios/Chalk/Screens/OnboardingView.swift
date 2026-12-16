@@ -26,6 +26,7 @@ struct OnboardingView: View {
             }
             .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
                                     removal: .move(edge: .leading).combined(with: .opacity)))
+            .page()
             .toolbar {
                 if step != .welcome, let i = steps.firstIndex(of: step) {
                     ToolbarItem(placement: .topBarLeading) {
@@ -53,7 +54,9 @@ struct OnboardingView: View {
 
 /// The shared layout of one step: symbol, title, a short line, content, buttons at the bottom.
 struct StepLayout<Content: View, Buttons: View>: View {
-    let symbol: String
+    var symbol: String = ""
+    /// Drawn in place of the symbol (the welcome step's waveform).
+    var art: AnyView? = nil
     let title: String
     let text: String
     @ViewBuilder var content: Content
@@ -62,12 +65,16 @@ struct StepLayout<Content: View, Buttons: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
-            Image(systemName: symbol)
-                .font(.system(size: 64))
-                .foregroundStyle(.tint)
-                .padding(.bottom, 24)
+            Group {
+                if let art { art } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 52, weight: .light))
+                        .foregroundStyle(.primary)
+                }
+            }
+            .padding(.bottom, 28)
             Text(title)
-                .font(.largeTitle.bold())
+                .font(.system(.largeTitle, design: .serif, weight: .bold))
                 .multilineTextAlignment(.center)
             Text(text)
                 .font(.body)
@@ -105,8 +112,10 @@ struct WelcomeStep: View {
     let next: () -> Void
 
     var body: some View {
-        StepLayout(symbol: "waveform", title: "Chalk",
-                   text: "Record your classes and get a transcript of everything that was said.") {
+        StepLayout(art: AnyView(WaveformView(peaks: Waveform.sample("welcome").suffix(28).map { $0 }, spacing: 0.5)
+                                    .frame(width: 180, height: 64)),
+                   title: "Chalk",
+                   text: "Record a class. Get the transcript and study notes.") {
             EmptyView()
         } buttons: {
             PrimaryButton(title: "Continue", action: next)
@@ -166,8 +175,8 @@ struct ModelStep: View {
     @State private var models = ModelStore.shared
 
     var body: some View {
-        StepLayout(symbol: "arrow.down.circle", title: "Transcription",
-                   text: "Chalk turns speech into text on your iPhone. Download the speech model once; after that it works offline.") {
+        StepLayout(symbol: "iphone", title: "Offline Transcription",
+                   text: "Online, classes are transcribed in the cloud. To transcribe without internet, download the speech model to this iPhone.") {
             VStack(spacing: 8) {
                 switch shownPhase {
                 case .downloading(let p):
@@ -214,8 +223,8 @@ struct FirstSubjectStep: View {
         Form {
             Section {
                 VStack(spacing: 8) {
-                    Image(systemName: "book").font(.system(size: 48)).foregroundStyle(.tint)
-                    Text("Your First Subject").font(.title.bold())
+                    Image(systemName: "book").font(.system(size: 44, weight: .light))
+                    Text("Your First Subject").font(.system(.title, design: .serif, weight: .bold))
                     Text("You can add more later.").foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
