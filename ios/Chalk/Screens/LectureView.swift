@@ -114,6 +114,9 @@ struct LectureView: View {
                     } else {
                         ShareLink(item: plainText(l)) { Label("Share Transcript", systemImage: "square.and.arrow.up") }
                     }
+                    if FileManager.default.fileExists(atPath: LectureFiles(id: l.id).audio.path) {
+                        ShareLink(item: LectureFiles(id: l.id).audio) { Label("Share Recording", systemImage: "waveform") }
+                    }
                     if NotesLink.isLinked {
                         AddMaterialMenu(lectureID: l.id, status: $materialStatus)
                     }
@@ -122,6 +125,17 @@ struct LectureView: View {
                     if Tuning.devMode {
                         Button("Transcribe Again", systemImage: "waveform") {
                             Task { await service.rerun(l); reload() }
+                        }
+                        Button("Send Recording to Notes Server", systemImage: "arrow.up.circle") {
+                            Task {
+                                guard let api = NotesAPI.current,
+                                      let d = try? Data(contentsOf: LectureFiles(id: l.id).audio) else { return }
+                                await NotesSync.shared.push(l.id)
+                                do {
+                                    _ = try await api.raw("PUT", "s/\(l.id)/recording", body: d, contentType: "audio/mp4", timeout: 600)
+                                    Log.add("recording sent: \(d.count) bytes")
+                                } catch { Log.add("recording send failed: \(error)") }
+                            }
                         }
                     }
                     Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }

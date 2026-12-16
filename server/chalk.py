@@ -620,6 +620,12 @@ class H(BaseHTTPRequestHandler):
             if m["state"] in ("ready", "failed") or q.get("notes"):
                 out["notes"] = read_notes(sid)
             return self.reply(200, out)
+        if p[2:] == ["recording"] and method == "PUT":
+            # the class's whole recording, sent from Developer settings (for checking transcription quality)
+            data = self.body(limit=600 << 20)
+            with open(os.path.join(sdir(sid), "recording.m4a"), "wb") as f:
+                f.write(data)
+            return self.reply(200, {"ok": True, "bytes": len(data)})
         if len(p) == 4 and p[2] == "chunk" and method == "PUT":
             n = int(p[3])
             if not 0 <= n < 100000:

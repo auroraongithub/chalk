@@ -130,6 +130,16 @@ struct MicrophoneStep: View {
     var body: some View {
         StepLayout(symbol: "mic", title: "Microphone",
                    text: "Chalk records the whole class, even with your iPhone locked.") {
+            VStack(spacing: 14) {
+                Text("Check that you're allowed to record your classes before you do. Ask your professor if you're not sure.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Text("For the clearest transcript, put your iPhone on the desk, not in a pocket or bag.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
             if denied {
                 Text("Microphone access is off. You can turn it on in Settings > Apps > Chalk.")
                     .font(.footnote)

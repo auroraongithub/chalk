@@ -99,7 +99,7 @@ final class NotesSync {
         files.saveSync(s)
     }
 
-    private func push(_ id: String) async {
+    func push(_ id: String) async {
         guard let api = NotesAPI.current, let l = lecture(id) else { return }
         let files = LectureFiles(id: id)
         do {
