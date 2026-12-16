@@ -214,16 +214,18 @@ struct AskView: View {
                 .overlay {
                     if current.turns.isEmpty {
                         VStack(spacing: 10) {
-                            Image(systemName: "bubble.left.and.bubble.right")
-                                .font(.system(size: 40, weight: .light))
+                            Image(systemName: "bubble.left")
+                                .font(.system(size: 36, weight: .light))
                                 .foregroundStyle(.secondary)
                             Text("Ask anything about this class")
                                 .font(.title3.weight(.semibold))
                             Text(title).font(.subheadline).foregroundStyle(.secondary)
                         }
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 32)
-                        .offset(y: -40)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 320)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .allowsHitTesting(false)
                     }
                 }
                 .onChange(of: current.turns.count) { withAnimation { proxy.scrollTo(current.turns.count - 1, anchor: .bottom) } }
@@ -244,7 +246,7 @@ struct AskView: View {
                 .padding(.horizontal)
                 .padding(.bottom, 8)
             }
-            .navigationTitle(current.turns.isEmpty ? "Ask" : current.name)
+            .navigationTitle(current.turns.isEmpty ? "" : current.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
