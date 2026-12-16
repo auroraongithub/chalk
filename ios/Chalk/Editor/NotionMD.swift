@@ -17,6 +17,8 @@ struct Block: Identifiable, Hashable {
     var icon: String?
     var language: String?
     var url: String?
+    /// Images only: display width in points (nil = full width).
+    var width: Double?
     var children: [Block] = []
 
     var isHeading: Bool { [.h1, .h2, .h3, .h4].contains(kind) }
@@ -193,8 +195,16 @@ enum NotionMD {
         if let m = line.firstMatch(of: /^\d+[.)] (.*)$/) { return make(.numbered, String(m.1)) }
         if line.hasPrefix("> ") || line == ">" { return make(.quote, String(line.dropFirst(min(2, line.count)))) }
         if let m = line.firstMatch(of: /^!\[(.*)\]\((.*)\)$/) {
-            var b = make(.image, String(m.1))
+            // Obsidian-style width: ![caption|320](url)
+            var alt = String(m.1)
+            var w: Double?
+            if let bar = alt.lastIndex(of: "|"), let n = Double(alt[alt.index(after: bar)...]), n > 0 {
+                w = n
+                alt = String(alt[..<bar])
+            }
+            var b = make(.image, alt)
             b.url = String(m.2)
+            b.width = w
             return b
         }
         if line.hasPrefix("\\"), let next = line.dropFirst().first, "#->+0123456789".contains(next) {
@@ -254,7 +264,9 @@ enum NotionMD {
             case .quote: out.append(pad + "> " + oneLine(b.text) + attrs(b))
             case .divider: out.append(pad + "---")
             case .empty: out.append(pad + "<empty-block/>")
-            case .image: out.append(pad + "![\(b.text)](\(b.url ?? ""))")
+            case .image:
+                let w = b.width.map { "|\(Int($0.rounded()))" } ?? ""
+                out.append(pad + "![\(b.text)\(w)](\(b.url ?? ""))")
             case .code:
                 out.append(pad + "```" + (b.language ?? ""))
                 for l in b.text.components(separatedBy: "\n") { out.append(pad + l) }

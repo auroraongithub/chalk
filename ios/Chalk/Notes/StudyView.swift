@@ -143,6 +143,7 @@ struct StudyGuideView: View {
         .onAppear {
             guard doc == nil else { return }
             let d = EditorDocument(markdown: Demo.isOn ? Demo.notes : StudyStore.read(subject, guide.id))
+            d.baseDir = StudyStore.dir(subject)
             d.onChange = { [subject, guide] md in StudyStore.save(subject, guide, md: md) }
             doc = d
         }

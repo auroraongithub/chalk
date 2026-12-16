@@ -105,6 +105,7 @@ jobs:
           shot 11-lecture-transcribing -screen lecture-transcribing
           shot 11b-lecture-notes -screen lecture-notes
           shot 11c-lecture-notes-edit -screen lecture-notes-edit
+          shot 11c2-notes-image -screen notes-image
           shot 11d-change-notes -screen lecture-change
           shot 11e-ask -screen ask
           shot 12-subject -screen subject
@@ -118,6 +119,7 @@ jobs:
           shot 17-live-dark -screen live
           shot 18-lecture-dark -screen lecture
           shot 19-notes-dark -screen lecture-notes
+          shot 19b-notes-image-dark -screen notes-image
       - uses: actions/upload-artifact@v4
         if: always()
         with:

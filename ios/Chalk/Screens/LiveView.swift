@@ -46,9 +46,12 @@ struct LiveView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .bottomBar) {
+                    // shows the mic is hearing the room; not a button
                     LevelMeter(level: session.level)
                         .frame(width: 44, height: 22)
+                        .accessibilityLabel("Microphone level")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarSpacer(.flexible, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) {
                     Button("Photo", systemImage: "camera") { camera = true }

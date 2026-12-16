@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import SwiftData
 
 /// Demo data for simulator screenshots: launch with `-demo -screen <name>`.
@@ -77,7 +78,7 @@ enum Demo {
                     l.piecesDone = l.pieces
                     continue
                 }
-                f.notes = notes
+                f.notes = screen == "notes-image" ? notesWithImage(f.dir) : notes
                 var st = SyncState()
                 st.phase = .ready
                 st.ended = true
@@ -95,6 +96,41 @@ enum Demo {
         }
         try? ctx.save()
         if screen == "live" { RecordingSession.shared.demo(ctx: ctx, term: mid) }
+    }
+
+    /// The demo notes with a highlighted line and a small drawn ER diagram, for the image screenshot.
+    static func notesWithImage(_ dir: URL) -> String {
+        let size = CGSize(width: 800, height: 460)
+        let img = UIGraphicsImageRenderer(size: size).image { c in
+            UIColor.white.setFill()
+            c.fill(CGRect(origin: .zero, size: size))
+            let font = UIFont.systemFont(ofSize: 34, weight: .semibold)
+            let small = UIFont.systemFont(ofSize: 26)
+            func box(_ r: CGRect, _ title: String, _ cols: [String]) {
+                let p = UIBezierPath(roundedRect: r, cornerRadius: 14)
+                UIColor.systemBlue.withAlphaComponent(0.08).setFill(); p.fill()
+                UIColor.systemBlue.setStroke(); p.lineWidth = 4; p.stroke()
+                (title as NSString).draw(at: CGPoint(x: r.minX + 24, y: r.minY + 18), withAttributes: [.font: font])
+                for (i, col) in cols.enumerated() {
+                    (col as NSString).draw(at: CGPoint(x: r.minX + 24, y: r.minY + 78 + CGFloat(i) * 40),
+                                           withAttributes: [.font: small, .foregroundColor: UIColor.darkGray])
+                }
+            }
+            box(CGRect(x: 40, y: 80, width: 300, height: 220), "Student", ["student_id", "student_name"])
+            box(CGRect(x: 460, y: 80, width: 300, height: 260), "Enrollment", ["student_id", "course_code", "grade"])
+            let line = UIBezierPath()
+            line.move(to: CGPoint(x: 340, y: 190)); line.addLine(to: CGPoint(x: 460, y: 190))
+            UIColor.darkGray.setStroke(); line.lineWidth = 4; line.stroke()
+        }
+        let path = ImageStore.save(img, in: dir) ?? "images/missing.jpg"
+        return notes.replacingOccurrences(of: "</callout>\n", with: """
+        </callout>
+
+        Watch for partial dependencies: they break 2NF. {color="yellow_bg"}
+
+        ![ER diagram|250](\(path))
+
+        """, options: [], range: notes.range(of: "</callout>\n"))
     }
 
     static let notes = """

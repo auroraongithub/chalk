@@ -8,18 +8,22 @@ struct NotesEditor: View {
     @State private var focused: UUID?
     @State private var slash: (id: UUID, query: String)?
     @State private var menuFor: UUID?
-    @State private var dragging: UUID?
+    @State private var photoFor: UUID??
+    @State private var drop: (id: UUID, place: EditorDocument.DropPlace)?
+    @State private var heights: [UUID: CGFloat] = [:]
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
                 ForEach(doc.visible) { row in
                     BlockRow(row: row, doc: doc, readOnly: readOnly, focused: $focused, slash: $slash, menuFor: $menuFor)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[row.id] = $0 }
+                        .overlay { if let d = drop, d.id == row.id { DropMark(place: d.place, depth: row.depth) } }
                         .onDrag {
-                            dragging = row.id
+                            doc.dragging = readOnly ? nil : row.id
                             return NSItemProvider(object: row.id.uuidString as NSString)
                         }
-                        .onDrop(of: [.text], delegate: RowDrop(target: row.id, doc: doc, dragging: $dragging))
+                        .onDrop(of: [.text], delegate: RowDrop(row: row, height: heights[row.id] ?? 30, doc: doc, drop: $drop))
                         .transition(.opacity)
                 }
                 // tap below the last block to keep writing
@@ -48,6 +52,8 @@ struct NotesEditor: View {
         }
         .animation(.smooth(duration: 0.2), value: slash?.id)
         .animation(.smooth(duration: 0.2), value: focused)
+        .onChange(of: focused) { _, f in if f != nil { doc.selectedImage = nil } }
+        .modifier(ImagePicker(doc: doc, request: $photoFor))
         .sheet(item: Binding(get: { menuFor.map(SheetID.init) }, set: { menuFor = $0?.id })) { s in
             BlockMenu(doc: doc, id: s.id) { menuFor = nil }
                 .presentationDetents([.medium, .large])
@@ -56,6 +62,7 @@ struct NotesEditor: View {
 
     private func tapEnd() {
         guard !readOnly else { return }
+        if doc.selectedImage != nil { withAnimation(.smooth(duration: 0.2)) { doc.selectedImage = nil } }
         if let last = doc.rows.last, last.kind == .text, last.text.isEmpty, last.depth == 0 {
             doc.requestFocus(last.id)
         } else {
@@ -67,25 +74,79 @@ struct NotesEditor: View {
         // remove the typed "/query" first
         FormatState.shared.coordinator?.consumeSlash()
         slash = nil
+        if c.kind == .image {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            photoFor = .some(id)
+            return
+        }
         doc.turn(id, into: c.kind, toggle: c.toggle, columns: c.columns)
     }
 }
 
 private struct SheetID: Identifiable { let id: UUID }
 
+/// Drop on the top half of a row to put a block above it, the bottom half to put it below.
+/// On a toggle, anywhere below the top third puts it inside.
 private struct RowDrop: DropDelegate {
-    let target: UUID
+    let row: Row
+    let height: CGFloat
     let doc: EditorDocument
-    @Binding var dragging: UUID?
+    @Binding var drop: (id: UUID, place: EditorDocument.DropPlace)?
 
-    func performDrop(info: DropInfo) -> Bool {
-        guard let d = dragging else { return false }
-        withAnimation(.smooth) { doc.move(d, after: target) }
-        dragging = nil
-        return true
+    private func place(_ info: DropInfo) -> EditorDocument.DropPlace {
+        let y = info.location.y / max(height, 1)
+        if row.foldable {
+            if y < 0.33 { return .before }
+            return row.collapsed && y > 0.75 ? .after : .inside
+        }
+        return y < 0.5 ? .before : .after
     }
 
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func validateDrop(info: DropInfo) -> Bool { doc.dragging != nil && doc.dragging != row.id }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        let p = place(info)
+        if drop?.id != row.id || drop?.place != p { drop = (row.id, p) }
+        return DropProposal(operation: .move)
+    }
+
+    func dropExited(info: DropInfo) {
+        if drop?.id == row.id { drop = nil }
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer { drop = nil; doc.dragging = nil }
+        guard let d = doc.dragging else { return false }
+        let p = place(info)
+        withAnimation(.smooth) { doc.move(d, to: row.id, place: p) }
+        return true
+    }
+}
+
+/// Where a dragged block will land: a line above or below the row, indented one level for "inside".
+private struct DropMark: View {
+    let place: EditorDocument.DropPlace
+    let depth: Int
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if place != .before { Spacer(minLength: 0) }
+            Capsule()
+                .fill(Color.accentColor)
+                .frame(height: 3)
+                .padding(.leading, CGFloat(depth + (place == .inside ? 1 : 0)) * 22)
+            if place == .before { Spacer(minLength: 0) }
+        }
+        .offset(y: place == .before ? -2 : 2)
+        .background {
+            if place == .inside {
+                RoundedRectangle(cornerRadius: 4).fill(Color.accentColor.opacity(0.1))
+                    .padding(.leading, CGFloat(depth) * 22)
+                    .padding(.horizontal, -6)
+            }
+        }
+        .allowsHitTesting(false)
+    }
 }
 
 /// One row: the handle (bullet, number, checkbox, toggle arrow) and the text.
@@ -103,11 +164,24 @@ struct BlockRow: View {
             leading
             content
         }
+        // a highlighted line gets room around its text; the colour spills into the margin so the text stays aligned
+        .padding(.vertical, highlighted ? 4 : 0)
         .padding(.leading, CGFloat(row.depth) * 22)
         .padding(.top, topPad)
         .padding(.vertical, row.kind == .callout ? 0 : 1)
         .background(background)
+        .overlay(alignment: .trailing) { if showsHandle { DragHandle(id: row.id, doc: doc) } }
         .contextMenu { if !readOnly { BlockActions(doc: doc, id: row.id, more: { menuFor = row.id }) } }
+    }
+
+    private var highlighted: Bool {
+        guard let c = row.color, c.hasSuffix("_bg") else { return false }
+        return row.kind != .callout && doc.calloutColor(row.id) == nil
+    }
+
+    /// The row being edited (or the image being resized) shows a handle to drag it somewhere else.
+    private var showsHandle: Bool {
+        !readOnly && (focused == row.id || doc.selectedImage == row.id)
     }
 
     private var hangs: Bool {
@@ -208,7 +282,7 @@ struct BlockRow: View {
         case .column:
             Text("Column").font(.caption2).foregroundStyle(.tertiary)
         case .image:
-            Label(row.text.isEmpty ? "Image" : row.text, systemImage: "photo").foregroundStyle(.secondary)
+            ImageBlock(row: row, doc: doc, readOnly: readOnly)
         case .code:
             VStack(alignment: .leading, spacing: 4) {
                 if let l = row.language { Text(l).font(.caption2).foregroundStyle(.secondary) }
@@ -253,13 +327,36 @@ struct BlockRow: View {
                 .padding(.horizontal, -10)
                 // close the 2 pt gap between rows, so the box reads as one piece
                 .padding(.bottom, r > 0 ? -8 : -2)
-        } else if let c = row.color, c.hasSuffix("_bg") {
-            RoundedRectangle(cornerRadius: 4).fill(bgColor(c))
+        } else if highlighted, let c = row.color {
+            RoundedRectangle(cornerRadius: 6).fill(bgColor(c))
+                .padding(.leading, CGFloat(row.depth) * 22)
+                .padding(.top, topPad)
+                .padding(.horizontal, -8)
         }
     }
 
     private func bgColor(_ name: String) -> Color {
         Color(NotionColor.colors(name).1 ?? UIColor.secondarySystemFill)
+    }
+}
+
+/// Hold and drag to move a block (with what's inside it) above, below or into a toggle. Sits in the right margin.
+private struct DragHandle: View {
+    let id: UUID
+    let doc: EditorDocument
+
+    var body: some View {
+        Image(systemName: "line.3.horizontal")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.tertiary)
+            .frame(width: 22, height: 32)
+            .contentShape(Rectangle())
+            .onDrag {
+                doc.dragging = id
+                return NSItemProvider(object: id.uuidString as NSString)
+            }
+            .offset(x: 21)
+            .accessibilityLabel("Move block")
     }
 }
 
@@ -301,7 +398,7 @@ struct BlockMenu: View {
         NavigationStack {
             List {
                 Section("Turn Into") {
-                    ForEach(SlashChoice.all.filter { $0.kind != .divider }) { c in
+                    ForEach(SlashChoice.all.filter { $0.kind != .divider && $0.kind != .image }) { c in
                         Button { doc.turn(id, into: c.kind, toggle: c.toggle, columns: c.columns); done() } label: {
                             Label(c.title, systemImage: c.symbol)
                         }
@@ -368,6 +465,7 @@ struct SlashChoice: Identifiable, Hashable {
         .init(title: "Code", symbol: "chevron.left.forwardslash.chevron.right", kind: .code, keywords: "code snippet"),
         .init(title: "Block Equation", symbol: "function", kind: .equation, keywords: "math equation tex latex"),
         .init(title: "Divider", symbol: "minus", kind: .divider, keywords: "divider line hr"),
+        .init(title: "Image", symbol: "photo", kind: .image, keywords: "image photo picture"),
         .init(title: "2 Columns", symbol: "rectangle.split.2x1", kind: .columns, columns: 2, keywords: "columns"),
         .init(title: "3 Columns", symbol: "rectangle.split.3x1", kind: .columns, columns: 3, keywords: "columns"),
         .init(title: "4 Columns", symbol: "rectangle.split.3x1", kind: .columns, columns: 4, keywords: "columns"),

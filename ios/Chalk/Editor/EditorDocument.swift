@@ -13,6 +13,7 @@ struct Row: Identifiable, Hashable {
     var icon: String?
     var language: String?
     var url: String?
+    var width: Double?
     var collapsed = false
 
     var isHeading: Bool { [.h1, .h2, .h3, .h4].contains(kind) }
@@ -29,6 +30,12 @@ final class EditorDocument {
     /// Which row should take the keyboard, and where the cursor goes.
     var focus: (id: UUID, cursor: Int, token: Int)?
     var onChange: ((String) -> Void)?
+    /// Folder that image paths like `images/x.jpg` are relative to.
+    var baseDir: URL?
+    /// The image showing its resize handle.
+    var selectedImage: UUID?
+    /// The row being dragged to a new place.
+    var dragging: UUID?
     private var token = 0
     private var undoStack: [[Row]] = []
 
@@ -53,7 +60,7 @@ final class EditorDocument {
         var out: [Row] = []
         for b in blocks {
             out.append(Row(kind: b.kind, text: b.text, depth: depth, checked: b.checked, toggle: b.toggle, color: b.color,
-                           icon: b.icon, language: b.language, url: b.url, collapsed: b.foldable))
+                           icon: b.icon, language: b.language, url: b.url, width: b.width, collapsed: b.foldable))
             out += flatten(b.children, depth: depth + 1)
         }
         return out
@@ -76,6 +83,7 @@ final class EditorDocument {
             i += 1
             var b = Block(kind: r.kind, text: r.text, checked: r.checked, toggle: r.toggle, color: r.color, icon: r.icon,
                           language: r.language, url: r.url)
+            b.width = r.width
             b.id = r.id
             out.append(b)
         }
@@ -384,8 +392,17 @@ final class EditorDocument {
         changed()
     }
 
+    enum DropPlace { case before, after, inside }
+
     /// Drag and drop: put a row (with its children) after another row.
     func move(_ id: UUID, after target: UUID) {
+        guard let t = index(target) else { return }
+        move(id, to: target, place: rows[t].foldable && !rows[t].collapsed ? .inside : .after)
+    }
+
+    /// Drag and drop: put a row (with its children) above, below or inside another row.
+    /// Below goes after the target's own children; inside makes it the target's first child.
+    func move(_ id: UUID, to target: UUID, place: DropPlace) {
         guard id != target, let i = index(id) else { return }
         let e = end(of: i)
         guard let t = index(target), !(i..<e).contains(t) else { return }
@@ -393,11 +410,67 @@ final class EditorDocument {
         var block = Array(rows[i..<e])
         rows.removeSubrange(i..<e)
         guard let t2 = index(target) else { return }
-        let te = rows[t2].foldable && rows[t2].collapsed ? end(of: t2) : t2 + 1
-        let newDepth = rows[t2].foldable && !rows[t2].collapsed ? rows[t2].depth + 1 : rows[t2].depth
-        let delta = newDepth - block[0].depth
+        let at: Int
+        let depth: Int
+        switch place {
+        case .before: at = t2; depth = rows[t2].depth
+        case .after: at = end(of: t2); depth = rows[t2].depth
+        case .inside:
+            at = t2 + 1
+            depth = rows[t2].depth + 1
+            rows[t2].collapsed = false
+        }
+        let delta = depth - block[0].depth
         for k in block.indices { block[k].depth = max(0, block[k].depth + delta) }
-        rows.insert(contentsOf: block, at: te)
+        rows.insert(contentsOf: block, at: at)
+        changed()
+    }
+
+    // MARK: images
+
+    /// Where an image row's file is: a full URL, or a path relative to `baseDir`.
+    func imageURL(_ path: String?) -> URL? {
+        guard let path, !path.isEmpty else { return nil }
+        if let u = URL(string: path), u.scheme != nil { return u }
+        return baseDir?.appending(path: path)
+    }
+
+    /// Puts an image in place of an empty text row, or below the row.
+    func placeImage(_ path: String, at id: UUID?) {
+        snapshot()
+        let img = Row(kind: .image, url: path)
+        var at = rows.count
+        var depth = 0
+        if let id, let i = index(id) {
+            depth = rows[i].depth
+            if rows[i].kind == .text && rows[i].text.isEmpty {
+                rows[i] = Row(id: rows[i].id, kind: .image, depth: depth, url: path)
+                at = i + 1
+            } else {
+                at = end(of: i)
+                var r = img
+                r.depth = depth
+                rows.insert(r, at: at)
+                at += 1
+            }
+        } else {
+            rows.append(img)
+        }
+        let placed = id.flatMap { index($0) }.map { rows[$0].kind == .image ? rows[$0].id : rows[at - 1].id } ?? img.id
+        // keep a line to write in under the image
+        if at >= rows.count || rows[at].depth < depth || !rows[at].hasText {
+            let next = Row(kind: .text, depth: depth)
+            rows.insert(next, at: min(at, rows.count))
+        }
+        selectedImage = placed
+        changed()
+    }
+
+    /// nil puts the image back to full width.
+    func setWidth(_ id: UUID, _ w: Double?) {
+        guard let i = index(id), rows[i].width != w else { return }
+        snapshot()
+        rows[i].width = w
         changed()
     }
 

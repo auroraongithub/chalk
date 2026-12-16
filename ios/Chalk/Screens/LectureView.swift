@@ -226,12 +226,14 @@ struct LectureView: View {
         if let doc, md == loadedMD || doc.markdown == md || files.loadSync().dirty { return }
         loadedMD = md
         let d = EditorDocument(markdown: md)
+        d.baseDir = files.dir
         if Demo.isOn, Demo.screen == "lecture-notes" {
             // show the first topic open
             if let i = d.rows.firstIndex(where: { $0.foldable }) { d.rows[i].collapsed = false }
         }
         d.onChange = { [id] md in NotesSync.shared.saveEdited(id, md) }
         doc = d
+        if Demo.screen == "notes-image" { d.selectedImage = d.rows.first { $0.kind == .image }?.id }
         if Demo.screen == "lecture-notes-edit", let r = d.rows.first(where: { $0.kind == .text && !$0.text.isEmpty }) {
             d.requestFocus(r.id)
         }

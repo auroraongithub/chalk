@@ -150,6 +150,66 @@ final class EditorDocumentTests: XCTestCase {
         d.move(d.rows[2].id, up: true)
         XCTAssertEqual(d.markdown, "- b\n- a\n\t- a1\n")
     }
+
+    func testImageWidthRoundTrip() {
+        let md = "![ER diagram|250](images/ab12.jpg)\n\n![](https://example.com/x.png)\n"
+        let b = NotionMD.parse(md)
+        XCTAssertEqual(b[0].kind, .image)
+        XCTAssertEqual(b[0].text, "ER diagram")
+        XCTAssertEqual(b[0].width, 250)
+        XCTAssertEqual(b[0].url, "images/ab12.jpg")
+        XCTAssertNil(b[1].width)
+        XCTAssertEqual(NotionMD.serialize(b), md)
+        let d = EditorDocument(markdown: md)
+        d.setWidth(d.rows[0].id, 180)
+        XCTAssertTrue(d.markdown.hasPrefix("![ER diagram|180](images/ab12.jpg)"))
+        d.setWidth(d.rows[0].id, nil)
+        XCTAssertTrue(d.markdown.hasPrefix("![ER diagram](images/ab12.jpg)"))
+    }
+
+    func testPlaceImage() {
+        // an empty line becomes the image, with a line to keep writing under it
+        let d = EditorDocument(markdown: "a\n\n")
+        d.rows.append(Row(kind: .text))
+        d.placeImage("images/x.jpg", at: d.rows.last!.id)
+        XCTAssertEqual(d.rows.map(\.kind), [.text, .image, .text])
+        XCTAssertEqual(d.selectedImage, d.rows[1].id)
+        // below a line with text
+        let e = EditorDocument(markdown: "a\n\nb\n")
+        e.placeImage("images/y.jpg", at: e.rows[0].id)
+        XCTAssertEqual(e.rows.map(\.kind), [.text, .image, .text])
+        XCTAssertEqual(e.rows[2].text, "b")
+        XCTAssertEqual(e.imageURL("images/y.jpg"), nil, "no folder set")
+        e.baseDir = URL(filePath: "/tmp/c")
+        XCTAssertEqual(e.imageURL("images/y.jpg")?.path(), "/tmp/c/images/y.jpg")
+    }
+
+    func testDropAboveBelowAndIntoToggle() {
+        let md = "- a\n\t- a1\n- b\n\n<details>\n<summary>T</summary>\n\tinside\n</details>\n"
+        // below a row goes after its children
+        var d = EditorDocument(markdown: md)
+        d.move(d.rows[2].id, to: d.rows[0].id, place: .after)
+        XCTAssertEqual(d.rows.map(\.text).prefix(3), ["a", "a1", "b"])
+        // above the first row
+        d = EditorDocument(markdown: md)
+        d.move(d.rows[2].id, to: d.rows[0].id, place: .before)
+        XCTAssertEqual(d.rows.map(\.text).prefix(3), ["b", "a", "a1"])
+        XCTAssertEqual(d.rows[0].depth, 0)
+        // into a toggle: first child, toggle opens
+        d = EditorDocument(markdown: md)
+        let toggle = d.rows.first { $0.kind == .toggle }!.id
+        XCTAssertTrue(d.rows[d.index(toggle)!].collapsed)
+        d.move(d.rows[2].id, to: toggle, place: .inside)
+        let i = d.index(toggle)!
+        XCTAssertEqual(d.rows[i + 1].text, "b")
+        XCTAssertEqual(d.rows[i + 1].depth, d.rows[i].depth + 1)
+        XCTAssertFalse(d.rows[i].collapsed)
+        // a block can't go inside itself
+        d = EditorDocument(markdown: md)
+        let before = d.markdown
+        d.move(d.rows[0].id, to: d.rows[1].id, place: .inside)
+        XCTAssertEqual(d.markdown, before)
+    }
 }
 
 final class RealNotesTests: XCTestCase {
