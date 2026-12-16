@@ -142,6 +142,10 @@ enum Demo {
     	- Know how to spot a partial dependency [31:05]
     </callout>
 
+    $$
+    \\text{pairs} = \\frac{n(n-1)}{2}
+    $$
+
     ## Why normalize {toggle="true"}
     	- Removes redundancy: the same data isn't repeated across rows
     	- Avoids update, insert and delete anomalies

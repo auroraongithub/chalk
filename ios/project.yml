@@ -18,6 +18,9 @@ packages:
   WhisperKit:
     url: https://github.com/argmaxinc/WhisperKit
     from: 1.1.1
+  SwiftMath:
+    url: https://github.com/mgriebling/SwiftMath
+    from: 1.4.0
 targets:
   Chalk:
     type: application
@@ -28,6 +31,8 @@ targets:
     dependencies:
       - package: WhisperKit
         product: WhisperKit
+      - package: SwiftMath
+        product: SwiftMath
       - target: ChalkWidgets
         embed: true
     info:

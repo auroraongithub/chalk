@@ -1,3 +1,4 @@
+import SwiftMath
 import SwiftUI
 import UIKit
 
@@ -366,10 +367,21 @@ struct BlockRow: View {
             .padding(10)
             .background(Color(.secondarySystemFill), in: .rect(cornerRadius: 8))
         case .equation:
-            text
-                .padding(10)
-                .frame(maxWidth: .infinity)
-                .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
+            // drawn as math; tap it to edit the LaTeX
+            let showMath = (readOnly || focused != row.id) && !row.text.trimmingCharacters(in: .whitespaces).isEmpty
+                && MathView.renders(row.text)
+            ZStack {
+                text.opacity(showMath ? 0 : 1)
+                if showMath {
+                    MathView(latex: row.text)
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                        .onTapGesture { if !readOnly { doc.requestFocus(row.id) } }
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity)
+            .background(Color(.tertiarySystemFill).opacity(showMath ? 0 : 1), in: .rect(cornerRadius: 8))
         case .toggle where row.collapsed && doc.hasChildren(row.id) == false && !readOnly:
             text
         default:
@@ -686,5 +698,39 @@ struct FormatBar: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+}
+
+
+/// LaTeX drawn as math (block equations).
+struct MathView: UIViewRepresentable {
+    let latex: String
+    var fontSize: CGFloat = 19
+
+    /// Whether the LaTeX parses; if not, the source is shown as typed.
+    static func renders(_ latex: String) -> Bool {
+        var error: NSError?
+        _ = MTMathListBuilder.build(fromString: latex, error: &error)
+        return error == nil
+    }
+
+    func makeUIView(context: Context) -> MTMathUILabel {
+        let l = MTMathUILabel()
+        l.labelMode = .display
+        l.textAlignment = .center
+        l.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return l
+    }
+
+    func updateUIView(_ l: MTMathUILabel, context: Context) {
+        l.latex = latex
+        l.fontSize = fontSize
+        l.textColor = .label
+        l.invalidateIntrinsicContentSize()
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: MTMathUILabel, context: Context) -> CGSize? {
+        let s = uiView.intrinsicContentSize
+        return CGSize(width: proposal.width ?? s.width, height: max(s.height, 24))
     }
 }
