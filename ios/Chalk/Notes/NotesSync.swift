@@ -307,7 +307,11 @@ final class NotesSync {
         let r = try await api.json("POST", "study", body: ["ids": ids, "subject": subject, "focus": focus])
         guard let jid = r["id"] as? String else { throw NotesError.message("Couldn't start the study guide.") }
         while true {
-            try await Task.sleep(for: .seconds(4))
+            do { try await Task.sleep(for: .seconds(4)) } catch {
+                // stopped from the phone: tell the server to drop the result
+                _ = try? await api.json("DELETE", "study/\(jid)")
+                throw error
+            }
             let o = try await api.json("GET", "study/\(jid)")
             switch o["state"] as? String {
             case "ready": return o["md"] as? String ?? ""
