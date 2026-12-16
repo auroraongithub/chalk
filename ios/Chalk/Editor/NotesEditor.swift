@@ -274,8 +274,17 @@ struct BlockRow: View {
         }
     }
 
+    /// The notes writer's yellow "Key points" callout is drawn as a red rule with a red title, not a beige box.
+    private static let keyColor = "yellow_bg"
+
+    private var isKeyTitle: Bool {
+        guard doc.calloutColor(row.id) == Self.keyColor, let i = doc.index(row.id), i > 0 else { return false }
+        return doc.rows[i - 1].kind == .callout
+    }
+
     private var textColor: UIColor {
         if row.kind == .todo && row.checked { return .secondaryLabel }
+        if isKeyTitle { return .systemRed }
         if let c = row.color, !c.hasSuffix("_bg"), let base = NotionColor.base(c) { return base }
         return .label
     }
@@ -373,7 +382,12 @@ struct BlockRow: View {
     }
 
     @ViewBuilder private var background: some View {
-        if row.kind == .callout {
+        if row.kind == .callout && row.color == Self.keyColor {
+            keyRule.padding(.leading, CGFloat(row.depth) * 22).padding(.top, 4)
+        } else if doc.calloutColor(row.id) == Self.keyColor {
+            keyRule.padding(.leading, CGFloat(doc.calloutDepth(row.id)) * 22)
+                .padding(.bottom, doc.endsCallout(row.id) ? 0 : -2)
+        } else if row.kind == .callout {
             let r: CGFloat = doc.endsCallout(row.id) ? 8 : 0
             UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: r, bottomTrailingRadius: r, topTrailingRadius: 8)
                 .fill(bgColor(row.color ?? "gray_bg"))
@@ -395,6 +409,14 @@ struct BlockRow: View {
                 .padding(.top, topPad)
                 .padding(.horizontal, -10)
         }
+    }
+
+    private var keyRule: some View {
+        HStack(spacing: 0) {
+            Rectangle().fill(Color.red).frame(width: 2.5)
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, -10)
     }
 
     private func bgColor(_ name: String) -> Color {
