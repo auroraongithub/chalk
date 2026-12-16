@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Practise a Flashcards section one card at a time: tap to show the answer, swipe or use the arrows to move.
+/// Practice a Flashcards section one card at a time: tap to show the answer, swipe or use the arrows to move.
 struct FlashcardsView: View {
     @State var cards: [Flashcard]
     @Environment(\.dismiss) private var dismiss

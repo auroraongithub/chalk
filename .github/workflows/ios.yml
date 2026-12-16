@@ -115,6 +115,10 @@ jobs:
           shot 13b-study -screen study
           shot 13a-study-hub -screen study-hub
           shot 13c-study-guide -screen study-guide
+          shot 13d-review -screen review
+          shot 13e-practice -screen practice
+          shot 13f-practice-answer -screen practice-answer
+          shot 13g-cards -screen cards
           shot 14-settings -screen settings
           shot 15-dev -screen dev
           xcrun simctl ui "$udid" appearance dark
@@ -127,6 +131,8 @@ jobs:
           shot 19d-ask-dark -screen ask
           shot 19e-study-dark -screen study
           shot 19f-settings-dark -screen settings
+          shot 19g-review-dark -screen review
+          shot 19h-practice-dark -screen practice-answer
       - uses: actions/upload-artifact@v4
         if: always()
         with:

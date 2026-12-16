@@ -69,6 +69,12 @@ enum Demo {
             l.pieces = 180
             l.piecesDone = 180
             ctx.insert(l)
+            if tag != "main", !e2e, let bank = cardBank[term.subject?.name ?? ""] {
+                let n = Int(ago) % 3 + 2
+                let picked = (0..<n).map { bank[(Int(ago) + $0) % bank.count] }
+                LectureFiles(id: l.id).notes = "Summary of the class.\n\n<details>\n<summary>Flashcards</summary>\n" +
+                    picked.map { "\t- " + $0 }.joined(separator: "\n") + "\n</details>\n"
+            }
             if tag == "main" {
                 l.marks = [161]
                 writeTranscript(l.id)
@@ -132,6 +138,28 @@ enum Demo {
 
         """, options: [], range: notes.range(of: "</callout>\n"))
     }
+
+    static let cardBank: [String: [String]] = [
+        "IT 212 Database Systems": [
+            "What is an ER diagram? :: A drawing of entities, their attributes and how they relate",
+            "What does a crow's foot show? :: The many side of a relationship",
+            "What is a primary key? :: A column (or columns) that identifies each row",
+            "What is a foreign key? :: A column that points to a primary key in another table",
+            "What is a composite key? :: A key made of two or more columns",
+            "What is cardinality? :: How many of one entity relate to another",
+        ],
+        "Philosophy of the Human Person": [
+            "What is embodiment? :: Being a person through a body, not just having one",
+            "Who wrote Being and Time? :: Martin Heidegger",
+            "What is transcendence? :: Going beyond one's limits and situation",
+            "What does Dasein mean? :: Being-there: the human way of existing",
+        ],
+        "Physics 2": [
+            "What is Coulomb's law? :: The force between charges is kq1q2/r²",
+            "What is an electric field? :: Force per unit charge around a charge",
+            "What is the unit of charge? :: The coulomb",
+        ],
+    ]
 
     static let notes = """
     Normalization organizes tables so each fact is stored once. Today covered **1NF** and **2NF**; 3NF is next meeting.

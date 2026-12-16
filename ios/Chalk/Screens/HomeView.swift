@@ -10,66 +10,48 @@ struct HomeView: View {
     @Environment(\.modelContext) private var ctx
     @Query(sort: \SchoolYear.created, order: .reverse) private var years: [SchoolYear]
     @Query(sort: \Lecture.started, order: .reverse) private var lectures: [Lecture]
-    @State private var path: [Route] = []
-    @State private var search = ""
-    @State private var showStart = false
-    @State private var showSettings = false
-    @State private var showLive = false
+    @State private var nav = Nav.shared
     @State private var collapsed: Set<String> = []
-    @State private var session = RecordingSession.shared
-    @State private var router = AppRouter.shared
     @State private var newYear = false
     @State private var yearName = ""
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack(path: $nav.classesPath) {
             List {
-                if search.isEmpty {
-                    if session.isRecording, let l = session.lecture {
-                        Section {
-                            Button { showLive = true } label: { RecordingRow(lecture: l) }
-                        }
-                    }
-                    let week = lectures.filter { $0.started > .now.addingTimeInterval(-7 * 86400) && $0.state != .recording }.prefix(6)
-                    if !week.isEmpty {
-                        Section(isExpanded: weekOpen) {
-                            ForEach(Array(week)) { l in
-                                NavigationLink(value: Route.lecture(l.id)) { LectureRow(lecture: l, showSubject: true) }
-                                    .listRowBackground(Color.clear)
-                            }
-                        } header: {
-                            Text("This Week")
-                        }
-                    }
-                    ForEach(years) { year in
-                        Section(isExpanded: expanded(year)) {
-                            let subs = year.subjects.sorted { $0.lastUsed > $1.lastUsed }
-                            ForEach(subs) { s in
-                                NavigationLink(value: Route.subject(s.persistentModelID.storeID)) {
-                                    LabeledContent(s.name, value: "\(s.lectures.count)")
-                                }
-                                .contextMenu { moveMenu(s) }
+                let week = lectures.filter { $0.started > .now.addingTimeInterval(-7 * 86400) && $0.state != .recording }.prefix(6)
+                if !week.isEmpty {
+                    Section(isExpanded: weekOpen) {
+                        ForEach(Array(week)) { l in
+                            NavigationLink(value: Route.lecture(l.id)) { LectureRow(lecture: l, showSubject: true) }
                                 .listRowBackground(Color.clear)
-                            }
-                            if subs.isEmpty {
-                                Text("No subjects").foregroundStyle(.secondary)
-                                    .listRowBackground(Color.clear)
-                            }
-                        } header: {
-                            Text(year.name)
                         }
+                    } header: {
+                        Text("This Week")
                     }
-                } else {
-                    SearchResults(query: search, lectures: lectures)
+                }
+                ForEach(years) { year in
+                    Section(isExpanded: expanded(year)) {
+                        let subs = year.subjects.sorted { $0.lastUsed > $1.lastUsed }
+                        ForEach(subs) { s in
+                            NavigationLink(value: Route.subject(s.persistentModelID.storeID)) {
+                                LabeledContent(s.name, value: "\(s.lectures.count)")
+                            }
+                            .contextMenu { moveMenu(s) }
+                            .listRowBackground(Color.clear)
+                        }
+                        if subs.isEmpty {
+                            Text("No subjects").foregroundStyle(.secondary)
+                                .listRowBackground(Color.clear)
+                        }
+                    } header: {
+                        Text(year.name)
+                    }
                 }
             }
             .listStyle(.sidebar)
             .page()
-            .navigationTitle("Chalk")
-            // no app name on screen: the bar holds only settings, like other apps' home screens
+            .navigationTitle("Classes")
             .toolbarTitleDisplayMode(.inline)
-            .searchable(text: $search, prompt: "Classes, transcripts, notes")
-            .searchToolbarBehavior(.minimize)
             .navigationDestination(for: Route.self) { r in
                 switch r {
                 case .subject(let id): SubjectView(storeID: id)
@@ -78,50 +60,21 @@ struct HomeView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Search", systemImage: "magnifyingglass") { nav.showSearch = true }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("New school year", systemImage: "calendar.badge.plus") { newYear = true }
-                        Button("Settings", systemImage: "gearshape") { showSettings = true }
+                        Button("Settings", systemImage: "gearshape") { nav.showSettings = true }
                     } label: {
                         Image(systemName: "gearshape")
                     } primaryAction: {
-                        showSettings = true
+                        nav.showSettings = true
                     }
                     .accessibilityLabel("Settings")
                 }
-                DefaultToolbarItem(kind: .search, placement: .bottomBar)
-                ToolbarSpacer(.flexible, placement: .bottomBar)
-                ToolbarItem(placement: .bottomBar) {
-                    Button {
-                        if session.isRecording { showLive = true } else { showStart = true }
-                    } label: {
-                        Image(systemName: session.isRecording ? "waveform" : "plus")
-                    }
-                    .buttonStyle(.glassProminent)
-                    .tint(session.isRecording ? .red : Color(.label))
-                    .foregroundStyle(session.isRecording ? Color.white : Color(.systemBackground))
-                    .accessibilityLabel(session.isRecording ? "Recording" : "New recording")
-                }
             }
-            .sheet(isPresented: $showStart) {
-                StartSheet(preset: lectures.first?.subject) { lecture in
-                    showStart = false
-                    showLive = true
-                }
-                .presentationDetents([.medium, .large])
-            }
-            .sheet(isPresented: $showSettings) { SettingsView() }
-            .onAppear {
-                StartRequest.shared.handler = {
-                    showSettings = false
-                    if session.isRecording { showLive = true } else { path = []; showStart = true }
-                }
-                if StartRequest.shared.pending {
-                    StartRequest.shared.pending = false
-                    StartRequest.shared.handler?()
-                }
-            }
-            .fullScreenCover(isPresented: $showLive) { LiveView() }
             .alert("New school year", isPresented: $newYear) {
                 TextField("Name", text: $yearName)
                 Button("Cancel", role: .cancel) {}
@@ -130,12 +83,6 @@ struct HomeView: View {
                     if !n.isEmpty { ctx.insert(SchoolYear(name: n)); try? ctx.save() }
                     yearName = ""
                 }
-            }
-            .onChange(of: router.showLive) { _, on in
-                if on { showLive = true; router.showLive = false }
-            }
-            .onChange(of: router.open) { _, id in
-                if let id { path = [.lecture(id)]; router.open = nil }
             }
             .onAppear(perform: demoRoute)
         }
@@ -172,13 +119,14 @@ struct HomeView: View {
         guard Demo.isOn || Demo.e2e else { return }
         let db = years.flatMap(\.subjects).first { $0.name.hasPrefix("IT 212") }
         switch Demo.screen {
-        case "start": showStart = true
-        case "live": showLive = true
-        case "settings", "dev": showSettings = true
-        case "subject", "subject-select", "study", "study-guide", "study-hub": if let db { path = [.subject(db.persistentModelID.storeID)] }
-        case "lecture", "lecture-edit", "lecture-notes", "lecture-notes-edit", "lecture-change", "ask", "notes-image", "flashcards", "flashcards-answer": path = [.lecture("demo-main")]
-        case "lecture-transcribing": path = [.lecture("demo-busy")]
-        case "search": search = "partial"
+        case "start": nav.showStart = true
+        case "live": nav.showLive = true
+        case "settings", "dev": nav.showSettings = true
+        case "search": nav.showSearch = true
+        case "subject", "subject-select", "study", "study-guide", "study-hub": if let db { nav.classesPath = [.subject(db.persistentModelID.storeID)] }
+        case "lecture", "lecture-edit", "lecture-notes", "lecture-notes-edit", "lecture-change", "ask", "notes-image", "flashcards", "flashcards-answer": nav.classesPath = [.lecture("demo-main")]
+        case "lecture-transcribing": nav.classesPath = [.lecture("demo-busy")]
+        case "review", "practice", "practice-answer", "cards": nav.tab = .review
         default: break
         }
     }
@@ -246,33 +194,80 @@ struct LectureRow: View {
 struct SearchResults: View {
     let query: String
     let lectures: [Lecture]
+    let open: (String) -> Void
+
+    private struct Hit: Identifiable {
+        var id: String
+        var lecture: Lecture
+        var title: String
+        var snippet: String?
+    }
 
     var body: some View {
         let q = query.lowercased()
-        let hits: [(Lecture, String?)] = lectures.compactMap { l in
+        var classes: [Hit] = [], transcripts: [Hit] = [], notes: [Hit] = [], cards: [Hit] = []
+        for l in lectures {
             if (l.subject?.name ?? "").lowercased().contains(q) || l.displayTitle.lowercased().contains(q) {
-                return (l, nil)
+                classes.append(Hit(id: l.id, lecture: l, title: l.subject?.name ?? "Class", snippet: nil))
             }
             let files = LectureFiles(id: l.id)
             if let line = files.loadPieces().flatMap(\.lines).first(where: { $0.text.lowercased().contains(q) }) {
-                return (l, line.text)
+                transcripts.append(Hit(id: l.id + "t", lecture: l, title: l.subject?.name ?? "Class", snippet: line.text))
             }
-            // then the notes: the line that mentions it, without its markdown marks
-            let hit = (files.notes ?? "").split(separator: "\n").first { $0.lowercased().contains(q) }
-            return hit.map { (l, String($0).trimmingCharacters(in: CharacterSet(charactersIn: "#>-*:! \t"))) }
+            let md = files.notes ?? ""
+            if let c = CardParse.cards(lectureID: l.id, md: md).first(where: { ($0.question + " " + $0.answer).lowercased().contains(q) }) {
+                cards.append(Hit(id: l.id + "c", lecture: l, title: c.question, snippet: c.answer))
+            }
+            // the notes line that mentions it, without its markdown marks (cards are listed on their own)
+            if let hit = md.split(separator: "\n").first(where: { $0.lowercased().contains(q) && !$0.contains("::") }) {
+                notes.append(Hit(id: l.id + "n", lecture: l, title: l.subject?.name ?? "Class",
+                                 snippet: String(hit).trimmingCharacters(in: CharacterSet(charactersIn: "#>-*:! \t"))))
+            }
         }
-        if hits.isEmpty {
+        if classes.isEmpty && transcripts.isEmpty && notes.isEmpty && cards.isEmpty {
             ContentUnavailableView.search(text: query)
         }
-        ForEach(hits, id: \.0.id) { l, snippet in
-            NavigationLink(value: Route.lecture(l.id)) {
-                VStack(alignment: .leading, spacing: 2) {
-                    LectureRow(lecture: l, showSubject: true)
-                    if let snippet {
-                        Text(snippet).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+        section("Classes", classes)
+        section("Notes", notes)
+        section("Transcripts", transcripts)
+        section("Flashcards", cards)
+    }
+
+    @ViewBuilder
+    private func section(_ name: String, _ hits: [Hit]) -> some View {
+        if !hits.isEmpty {
+            Section(name) {
+                ForEach(hits) { h in
+                    Button { open(h.lecture.id) } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(h.title).lineLimit(2).foregroundStyle(.primary)
+                                Text(h.lecture.displayTitle).font(.subheadline).foregroundStyle(.secondary)
+                                if let s = h.snippet {
+                                    Text(highlight(s)).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                                }
+                            }
+                            Spacer(minLength: 6)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(.rect)
                     }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color.clear)
                 }
             }
         }
+    }
+
+    /// The searched words in the snippet, in the primary colour.
+    private func highlight(_ s: String) -> AttributedString {
+        var a = AttributedString(s)
+        var from = a.startIndex
+        while let r = a[from...].range(of: query, options: .caseInsensitive) {
+            a[r].foregroundColor = .primary
+            a[r].font = .subheadline.weight(.semibold)
+            from = r.upperBound
+        }
+        return a
     }
 }

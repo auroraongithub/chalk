@@ -34,7 +34,7 @@ final class EditorDocument {
     var baseDir: URL?
     /// The image showing its resize handle.
     var selectedImage: UUID?
-    /// Cards being practised from a Flashcards section (shown as a sheet by the editor).
+    /// Cards being practiced from a Flashcards section (shown as a sheet by the editor).
     var practicing: [Flashcard]?
     /// The row being dragged to a new place.
     var dragging: UUID?

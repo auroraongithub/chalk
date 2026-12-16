@@ -120,7 +120,7 @@ struct RootView: View {
     var body: some View {
         Group {
             if onboarded && Demo.screen != "onboarding" {
-                HomeView()
+                MainView()
             } else {
                 OnboardingView { onboarded = true }
             }

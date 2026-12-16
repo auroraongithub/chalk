@@ -30,7 +30,7 @@ struct SubjectView: View {
         if let s = subject {
             List(selection: $selection) {
               if !search.isEmpty {
-                SearchResults(query: search, lectures: s.lectures.sorted { $0.started > $1.started })
+                SearchResults(query: search, lectures: s.lectures.sorted { $0.started > $1.started }) { Nav.shared.classesPath.append(.lecture($0)) }
               } else {
                 ForEach(s.sortedTerms.reversed()) { term in
                     Section(term.name) {
