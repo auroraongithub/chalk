@@ -23,6 +23,7 @@ Sean's class recorder: an iPhone app that records a whole in-person lecture (90 
 - Server: `server/` runs on nijika (Sean's call, 2026-12-16): `~/chalk-server`, systemd user unit `chalk`, port 8795; deploy with `bash server/deploy.sh` (host in gitignored `server/deploy.local.sh`), link a phone with `server/link-remote.ps1`. Still runs on the PC as a fallback (`start.ps1`, `link.ps1`). Tests: `test_chalk.py`, `e2e_phone.py [url]` (`CHALK_TOKEN_FILE` for a remote token). No connectors on by default. Toybox stays untouched.
 
 ## Design rules
+- **Changing (Sean, 2026-12-16):** the stock look was a starting layout. Sean wants a distinctive, presentable look he could sell, not a copy of Apple Notes. Design it first (Figma or mockups), get his ok, then build it. The rules below hold until that design replaces them; native components and Liquid Glass stay the base.
 - Look like a stock iPhone app: system components (List, NavigationStack, toolbar, sheets, menus, swipe actions), SF Symbols, system fonts and colors, and the Liquid Glass that iOS 26 applies on its own. No custom theme, gradients, cards, illustrations or decorative flair until Sean asks for it.
 - Never overdesign. Keep screens simple and close to what Apple's own apps (Voice Memos, Notes) do.
 - Short plain descriptions are fine where they help (a few words, like iOS Settings footers). No slogans, taglines, catchy one-liners or marketing prose.

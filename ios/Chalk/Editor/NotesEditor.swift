@@ -14,9 +14,12 @@ struct NotesEditor: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 2) {
+            // no gaps between rows: every point of the page is a drop target while dragging a block
+            LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(doc.visible) { row in
                     BlockRow(row: row, doc: doc, readOnly: readOnly, focused: $focused, slash: $slash, menuFor: $menuFor)
+                        .padding(.vertical, 1)
+                        .contentShape(Rectangle())
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[row.id] = $0 }
                         .overlay { if let d = drop, d.id == row.id { DropMark(place: d.place, depth: row.depth) } }
                         .onDrag {
@@ -31,8 +34,11 @@ struct NotesEditor: View {
                     .frame(height: 240)
                     .contentShape(Rectangle())
                     .onTapGesture { tapEnd() }
+                    .onDrop(of: [.text], delegate: EndDrop(doc: doc, drop: $drop))
             }
-            .padding(.horizontal, 20)
+            // room on the left for fold arrows, on the right for the drag handle (clear of the scroll bar)
+            .padding(.leading, 32)
+            .padding(.trailing, 14)
             .padding(.top, 8)
             .animation(.smooth(duration: 0.25), value: doc.visible.map(\.id))
         }
@@ -126,6 +132,30 @@ private struct RowDrop: DropDelegate {
     }
 }
 
+/// Dropping below the last block moves the block to the end of the notes.
+private struct EndDrop: DropDelegate {
+    let doc: EditorDocument
+    @Binding var drop: (id: UUID, place: EditorDocument.DropPlace)?
+
+    private var last: Row? { doc.rows.last { $0.depth == 0 } }
+
+    func validateDrop(info: DropInfo) -> Bool { doc.dragging != nil && last != nil && doc.dragging != last?.id }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        if let l = last, drop?.id != l.id || drop?.place != .after { drop = (l.id, .after) }
+        return DropProposal(operation: .move)
+    }
+
+    func dropExited(info: DropInfo) { drop = nil }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer { drop = nil; doc.dragging = nil }
+        guard let d = doc.dragging, let l = last else { return false }
+        withAnimation(.smooth) { doc.move(d, to: l.id, place: .after) }
+        return true
+    }
+}
+
 /// Where a dragged block will land: a line above or below the row, indented one level for "inside".
 private struct DropMark: View {
     let place: EditorDocument.DropPlace
@@ -182,6 +212,8 @@ struct BlockRow: View {
         .background(background)
         // a callout's box reaches 8 pt below its last line; keep a clear gap past that
         .padding(.top, highlighted ? 14 : 0)
+        // a gutter on the right that only the drag handle uses
+        .padding(.trailing, 26)
         .overlay(alignment: .trailing) { if showsHandle { DragHandle(id: row.id, doc: doc) } }
         .contextMenu {
             if !readOnly {
@@ -369,13 +401,12 @@ private struct DragHandle: View {
         Image(systemName: "line.3.horizontal")
             .font(.footnote.weight(.semibold))
             .foregroundStyle(.tertiary)
-            .frame(width: 22, height: 32)
+            .frame(width: 26, height: 36)
             .contentShape(Rectangle())
             .onDrag {
                 doc.dragging = id
                 return NSItemProvider(object: id.uuidString as NSString)
             }
-            .offset(x: 21)
             .accessibilityLabel("Move block")
     }
 }
