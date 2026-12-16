@@ -296,7 +296,7 @@ final class EditorFixTests: XCTestCase {
         XCTAssertEqual(blocks.last?.text, "After.")
     }
 
-    func testFlashcardsFromSection() {
+    @MainActor func testFlashcardsFromSection() {
         let d = EditorDocument(markdown: """
         ## Flashcards {toggle="true"}
         \t- What does 1NF require? :: **Atomic** values
