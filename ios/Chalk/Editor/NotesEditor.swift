@@ -170,6 +170,8 @@ struct BlockRow: View {
         .padding(.top, topPad)
         .padding(.vertical, row.kind == .callout ? 0 : 1)
         .background(background)
+        // keep the highlight off a callout or another highlight right above it
+        .padding(.top, highlighted ? 6 : 0)
         .overlay(alignment: .trailing) { if showsHandle { DragHandle(id: row.id, doc: doc) } }
         .contextMenu { if !readOnly { BlockActions(doc: doc, id: row.id, more: { menuFor = row.id }) } }
     }
