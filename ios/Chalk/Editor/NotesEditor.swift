@@ -400,7 +400,7 @@ struct BlockRow: View {
 
     @ViewBuilder private var background: some View {
         if row.kind == .callout, let c = Self.ruled(row.color) {
-            rule(c).padding(.leading, CGFloat(row.depth) * 22).padding(.top, 4)
+            rule(c).padding(.leading, CGFloat(row.depth) * 22).padding(.top, 4).padding(.bottom, -2)
         } else if let c = Self.ruled(doc.calloutColor(row.id)) {
             rule(c).padding(.leading, CGFloat(doc.calloutDepth(row.id)) * 22)
                 .padding(.bottom, doc.endsCallout(row.id) ? 0 : -2)
