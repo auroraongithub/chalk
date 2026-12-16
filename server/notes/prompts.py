@@ -31,6 +31,9 @@ Format: Notion-flavored Markdown. Besides normal Markdown you may use:
 </callout>
 - Colour on a block: append {color="red"} (gray, brown, orange, yellow, green, blue, purple, pink, red, or *_bg).
 - To-do: "- [ ] item". Equation: $$ ... $$ on its own lines; inline $...$.
+- Formulas: any formula, equation or working step that stands alone (no words around it) goes on its own line as a
+  block equation ($$ ... $$), one step per block. A formula inside a sentence stays inline ($...$). Never put a bare
+  formula at the end of a bullet that has text: end the bullet, then put the formula in its own block.
 
 Make it easy to digest. The visible layer must be short enough to read in a minute or two: per topic, a toggle
 heading whose visible children are the 1-4 points that matter, each one line. Put explanations, worked examples,
