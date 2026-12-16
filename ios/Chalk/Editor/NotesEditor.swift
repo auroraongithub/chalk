@@ -18,10 +18,12 @@ struct NotesEditor: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(doc.visible) { row in
                     BlockRow(row: row, doc: doc, readOnly: readOnly, focused: $focused, slash: $slash, menuFor: $menuFor)
+                        // the margin belongs to the row, so its fold arrow there takes taps
+                        .padding(.leading, 32)
                         .padding(.vertical, 1)
                         .contentShape(Rectangle())
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[row.id] = $0 }
-                        .overlay { if let d = drop, d.id == row.id { DropMark(place: d.place, depth: row.depth) } }
+                        .overlay { if let d = drop, d.id == row.id { DropMark(place: d.place, depth: row.depth).padding(.leading, 32) } }
                         .onDrag {
                             doc.dragging = readOnly ? nil : row.id
                             return NSItemProvider(object: row.id.uuidString as NSString)
@@ -36,8 +38,6 @@ struct NotesEditor: View {
                     .onTapGesture { tapEnd() }
                     .onDrop(of: [.text], delegate: EndDrop(doc: doc, drop: $drop))
             }
-            // room on the left for fold arrows, on the right for the drag handle (clear of the scroll bar)
-            .padding(.leading, 32)
             .padding(.trailing, 14)
             .padding(.top, 8)
             .animation(.smooth(duration: 0.25), value: doc.visible.map(\.id))
