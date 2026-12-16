@@ -69,7 +69,7 @@ enum CardParse {
             let indent = l.prefix { $0 == " " || $0 == "\t" }
             let body = l.dropFirst(indent.count)
             let marker = body.hasPrefix("- ") ? "- " : body.hasPrefix("* ") ? "* " : ""
-            lines[i] = indent + marker + new.0 + " :: " + new.1
+            lines[i] = String(indent) + marker + new.0 + " :: " + new.1
         } else {
             lines.remove(at: i)
         }

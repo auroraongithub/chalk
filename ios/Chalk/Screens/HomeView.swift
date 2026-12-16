@@ -203,7 +203,7 @@ struct SearchResults: View {
         var snippet: String?
     }
 
-    var body: some View {
+    private func find() -> (classes: [Hit], notes: [Hit], transcripts: [Hit], cards: [Hit]) {
         let q = query.lowercased()
         var classes: [Hit] = [], transcripts: [Hit] = [], notes: [Hit] = [], cards: [Hit] = []
         for l in lectures {
@@ -224,13 +224,18 @@ struct SearchResults: View {
                                  snippet: String(hit).trimmingCharacters(in: CharacterSet(charactersIn: "#>-*:! \t"))))
             }
         }
-        if classes.isEmpty && transcripts.isEmpty && notes.isEmpty && cards.isEmpty {
+        return (classes, notes, transcripts, cards)
+    }
+
+    var body: some View {
+        let r = find()
+        if r.classes.isEmpty && r.transcripts.isEmpty && r.notes.isEmpty && r.cards.isEmpty {
             ContentUnavailableView.search(text: query)
         }
-        section("Classes", classes)
-        section("Notes", notes)
-        section("Transcripts", transcripts)
-        section("Flashcards", cards)
+        section("Classes", r.classes)
+        section("Notes", r.notes)
+        section("Transcripts", r.transcripts)
+        section("Flashcards", r.cards)
     }
 
     @ViewBuilder
