@@ -44,9 +44,12 @@ final class EditorUITests: XCTestCase {
         // a folded topic opens
         let topic = app.buttons["Show"].firstMatch
         if topic.exists {
-            let before = app.textViews.count
+            let before = app.buttons.matching(identifier: "Hide").count
             topic.tap()
-            XCTAssertGreaterThan(app.textViews.count, before)
+            // the opened topic's arrow now reads Hide (its lines may sit below the screen)
+            let opened = expectation(for: NSPredicate(format: "count > %d", before),
+                                     evaluatedWith: app.buttons.matching(identifier: "Hide"))
+            wait(for: [opened], timeout: 3)
         }
     }
 }
