@@ -328,8 +328,13 @@ struct ProgressRow: View {
             if lecture.state == .recording {
                 Label("Recording", systemImage: "record.circle").foregroundStyle(.red)
             } else if !models.isReady && !GroqEngine.usable {
-                Label("Download the transcription model in Settings to make this transcript.", systemImage: "arrow.down.circle")
-                    .font(.subheadline)
+                if let w = GroqEngine.waitUntil, GroqEngine.limited {
+                    Label("Groq's free limit was reached. This continues by itself at \(w.formatted(date: .omitted, time: .shortened)), or download the model in Settings to continue now.", systemImage: "clock")
+                        .font(.subheadline)
+                } else {
+                    Label("Download the transcription model in Settings to make this transcript.", systemImage: "arrow.down.circle")
+                        .font(.subheadline)
+                }
             } else {
                 HStack {
                     Text(service.paused ? "Transcribing Paused" : "Transcribing")

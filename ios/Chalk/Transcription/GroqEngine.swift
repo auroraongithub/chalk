@@ -17,7 +17,14 @@ enum GroqEngine {
         set { UserDefaults.standard.set(newValue, forKey: "groq-on") }
     }
 
-    static var usable: Bool { enabled && key != nil }
+    static var usable: Bool { enabled && key != nil && !limited }
+
+    /// Groq's free plan has an hourly and daily audio limit; past it, Groq is skipped until this time.
+    static var waitUntil: Date? {
+        get { UserDefaults.standard.object(forKey: "groq-wait") as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: "groq-wait") }
+    }
+    static var limited: Bool { (waitUntil ?? .distantPast) > .now }
 
     /// Asks the notes computer for the Groq key (it reads groq_key.txt). Quietly does nothing if it can't.
     static func refreshKey() async {
@@ -55,6 +62,13 @@ enum GroqEngine {
         r.setValue("multipart/form-data; boundary=\(b)", forHTTPHeaderField: "Content-Type")
         let (d, resp) = try await session.upload(for: r, from: body)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if code == 429 {
+            // over the limit: wait as long as Groq says (or a few minutes), then try it again
+            let h = resp as? HTTPURLResponse
+            let secs = (h?.value(forHTTPHeaderField: "retry-after")).flatMap(Double.init) ?? 300
+            waitUntil = Date().addingTimeInterval(min(max(secs, 30), 6 * 3600))
+            Log.add("groq limit reached, waiting \(Int(secs))s")
+        }
         guard code == 200 else {
             let msg = String(data: d.prefix(200), encoding: .utf8) ?? ""
             throw NSError(domain: "groq", code: code, userInfo: [NSLocalizedDescriptionKey: "Groq \(code): \(msg)"])

@@ -79,6 +79,18 @@ final class TranscriptionService {
         queue.filter { $0.lecture == lecture }.count + (working?.lecture == lecture ? 1 : 0)
     }
 
+    private var retryTask: Task<Void, Never>?
+
+    private func retryLater(at date: Date) {
+        retryTask?.cancel()
+        retryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(1, date.timeIntervalSinceNow + 2)))
+            guard !Task.isCancelled else { return }
+            self?.error = nil
+            self?.kick()
+        }
+    }
+
     func kick() {
         guard !running, !disabled, !paused else { return }
         running = true
@@ -149,7 +161,13 @@ final class TranscriptionService {
         }
         let store = ModelStore.shared
         guard let folder = store.folder else {
-            error = "Transcription model not downloaded"
+            if let w = GroqEngine.waitUntil, GroqEngine.limited {
+                // Groq's hourly limit: the pieces wait on the phone and carry on by themselves when it lifts
+                error = "Groq limit reached. Continues at \(w.formatted(date: .omitted, time: .shortened)), or download the model to continue now."
+                retryLater(at: w)
+            } else {
+                error = "Transcription model not downloaded"
+            }
             return false
         }
         do {
