@@ -72,7 +72,13 @@ enum NotesLink {
     /// Claims the one-time code and keeps the token.
     static func link(_ p: Pending) async throws {
         let api = NotesAPI(urls: p.urls, token: nil)
-        let base = try await api.reachable()
+        // the first try sets off iOS's Local Network question and fails while it's on screen; keep trying for a bit
+        var found: String?
+        for attempt in 0..<5 {
+            if let b = try? await api.reachable() { found = b; break }
+            if attempt < 4 { try? await Task.sleep(for: .seconds(3)) }
+        }
+        guard let base = found else { throw NotesError.cantLink }
         let r: [String: String] = try await api.call("POST", "pair", body: ["code": p.code], base: base)
         guard let tok = r["token"] else { throw NotesError.message("That code didn't work. Make a new one and try again.") }
         urls = p.urls
@@ -85,12 +91,14 @@ enum NotesError: LocalizedError {
     case message(String)
     case notLinked
     case unreachable
+    case cantLink
 
     var errorDescription: String? {
         switch self {
         case .message(let m): m
         case .notLinked: "Notes aren't set up."
         case .unreachable: "Can't reach your computer. Check that it's on and connected."
+        case .cantLink: "Can't reach your notes computer. Check that Chalk is on in Settings > Privacy & Security > Local Network, and that this iPhone is on the same Wi-Fi (or on Tailscale)."
         }
     }
 }
