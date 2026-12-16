@@ -200,7 +200,9 @@ struct BlockRow: View {
                 Button { doc.practicing = cards } label: {
                     Label("Practice \(cards.count)", systemImage: "rectangle.on.rectangle.angled")
                 }
-                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .font(.subheadline.weight(.medium))
                     .frame(minWidth: 44, minHeight: 32)
                     .contentShape(Rectangle())
             }
