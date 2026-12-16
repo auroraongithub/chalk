@@ -40,7 +40,7 @@ struct LiveView: View {
                 ToolbarItem(placement: .bottomBar) {
                     // shows the mic is hearing the room; not a button
                     LevelMeter(level: session.level)
-                        .frame(width: 44, height: 22)
+                        .frame(width: 84, height: 26)
                         .accessibilityLabel("Microphone level")
                 }
                 .sharedBackgroundVisibility(.hidden)
@@ -101,11 +101,11 @@ struct LiveView: View {
             HStack(alignment: .center, spacing: 12) {
                 Circle()
                     .fill(.red)
-                    .frame(width: 12, height: 12)
+                    .frame(width: 10, height: 10)
                     .opacity(session.interrupted ? 0.25 : 1)
                     .accessibilityHidden(true)
                 Text(ctx.date.timeIntervalSince(session.started).clock)
-                    .font(.system(size: 56, weight: .semibold))
+                    .font(.system(.title, design: .serif, weight: .bold))
                     .monospacedDigit()
                     .contentTransition(.numericText())
             }
@@ -157,7 +157,6 @@ struct LiveLine: View {
                 acc + Text(w.element + " ").foregroundStyle(w.offset < shown ? .primary : .tertiary)
             }
             .font(.title3)
-            .fontDesign(.serif)
             .opacity(shown == 0 ? 0 : 1)
             if marked {
                 Image(systemName: "flag.fill").font(.caption).foregroundStyle(.orange)
@@ -173,19 +172,17 @@ struct LiveLine: View {
     }
 }
 
+/// The last few seconds of sound as moving bars, newest on the right: proof the mic is hearing the room.
 struct LevelMeter: View {
     var level: Float
+    @State private var trace = [Float](repeating: 0, count: 18)
 
     var body: some View {
-        HStack(alignment: .center, spacing: 3) {
-            ForEach(0..<5) { i in
-                let on = Float(i) / 5 < level
-                Capsule()
-                    .fill(on ? Color.primary : Color.secondary.opacity(0.3))
-                    .frame(width: 4, height: [8, 14, 20, 14, 8][i])
+        WaveformView(peaks: trace.map { max(0.12, min(1, $0)) }, spacing: 0.45)
+            .onChange(of: level) { _, v in
+                trace.removeFirst()
+                trace.append(v)
             }
-        }
-        .animation(.easeOut(duration: 0.15), value: level)
-        .accessibilityHidden(true)
+            .accessibilityHidden(true)
     }
 }

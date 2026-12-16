@@ -253,8 +253,8 @@ struct BlockRow: View {
 
     private var font: UIFont {
         switch row.kind {
-        case .code, .equation: plainFont
-        default: Look.serif(plainFont)
+        case .h1, .h2, .h3, .h4: Look.serif(plainFont)
+        default: plainFont
         }
     }
 

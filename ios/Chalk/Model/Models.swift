@@ -104,4 +104,10 @@ extension Double {
         let h = t / 3600, m = t / 60 % 60, s = t % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
+
+    /// A length to glance at: 5320 -> "1:28", 1500 -> "25 min"
+    var short: String {
+        let m = Int(self / 60)
+        return m >= 60 ? String(format: "%d:%02d", m / 60, m % 60) : "\(max(m, 1)) min"
+    }
 }

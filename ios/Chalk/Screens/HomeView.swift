@@ -78,6 +78,7 @@ struct HomeView: View {
                         Image(systemName: session.isRecording ? "waveform" : "plus")
                     }
                     .buttonStyle(.glassProminent)
+                    .tint(session.isRecording ? .red : Color(.label))
                     .accessibilityLabel(session.isRecording ? "Recording" : "New recording")
                 }
             }
@@ -183,25 +184,26 @@ struct LectureRow: View {
     var showSubject = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
+        HStack(spacing: 14) {
+            SessionWave(lecture: lecture)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(showSubject ? (lecture.subject?.name ?? "Class") : lecture.displayTitle)
                     .lineLimit(1)
-                if !lecture.marks.isEmpty {
-                    Image(systemName: "flag.fill").font(.caption2).foregroundStyle(.orange)
-                }
-            }
-            HStack(spacing: 6) {
-                if showSubject { Text(lecture.displayTitle) }
-                Text(lecture.duration.clock).monospacedDigit()
                 switch lecture.state {
-                case .recording: Text("Recording").foregroundStyle(.red)
-                case .transcribing: Text("Transcribing \(lecture.piecesDone)/\(lecture.pieces)")
-                case .done: EmptyView()
+                case .recording:
+                    Text("Recording").font(.subheadline).foregroundStyle(.red)
+                case .transcribing:
+                    Text("Transcribing \(lecture.piecesDone)/\(lecture.pieces)").font(.subheadline).foregroundStyle(.secondary)
+                case .done:
+                    if showSubject { Text(lecture.displayTitle).font(.subheadline).foregroundStyle(.secondary) }
                 }
             }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
+            Spacer(minLength: 6)
+            if !lecture.marks.isEmpty {
+                Image(systemName: "flag.fill").font(.caption).foregroundStyle(.red)
+                    .accessibilityLabel("Marked")
+            }
+            Text(lecture.duration.short).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
         }
     }
 }

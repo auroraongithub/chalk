@@ -81,7 +81,7 @@ enum Look {
 
     static func apply() {
         let bar = UINavigationBar.appearance()
-        let large = serif(.systemFont(ofSize: 34, weight: .bold))
+        let large = serif(.systemFont(ofSize: 31, weight: .bold))
         let inline = serif(.systemFont(ofSize: 17, weight: .semibold))
         bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large)]
         bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: inline)]
@@ -112,6 +112,7 @@ struct RootView: View {
             }
         }
         .preferredColorScheme(appearance.scheme)
+        .tint(Color(.label))
     }
 }
 

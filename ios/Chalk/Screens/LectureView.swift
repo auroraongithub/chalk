@@ -24,7 +24,10 @@ struct LectureView: View {
     @State private var notesError: String?
     @State private var loadedMD = ""
 
-    enum ClassTab: String, CaseIterable { case notes = "Notes", transcript = "Transcript" }
+    enum ClassTab: String, CaseIterable {
+        case notes = "Notes", transcript = "Transcript"
+        var icon: String { self == .notes ? "doc.text" : "text.quote" }
+    }
 
     init(id: String) {
         self.id = id
@@ -64,21 +67,24 @@ struct LectureView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 6) {
-                Picker("View", selection: $tab) {
-                    ForEach(ClassTab.allCases, id: \.self) { Text($0.rawValue) }
-                }
-                .pickerStyle(.segmented)
-                if let materialStatus {
-                    Text(materialStatus).font(.footnote).foregroundStyle(.secondary)
-                }
+            if let materialStatus {
+                Text(materialStatus).font(.footnote).foregroundStyle(.secondary)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 6)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 6)
         }
         .navigationTitle(l.displayTitle)
         .navigationSubtitle(l.subject?.name ?? "")
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("View", selection: $tab) {
+                    ForEach(ClassTab.allCases, id: \.self) { t in
+                        Image(systemName: t.icon).accessibilityLabel(t.rawValue).tag(t)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 112)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Ask", systemImage: "bubble.left.and.text.bubble.right") { asking = true }
                     .disabled(!NotesLink.isLinked || l.state != .done)
@@ -129,7 +135,7 @@ struct LectureView: View {
                 .disabled(!FileManager.default.fileExists(atPath: LectureFiles(id: id).audio.path) || player.blocked)
             }
             ToolbarItem(placement: .bottomBar) {
-                Scrubber(player: player, duration: max(l.duration, player.duration), file: LectureFiles(id: id).audio)
+                Scrubber(player: player, duration: max(l.duration, player.duration), file: LectureFiles(id: id).audio, lectureID: id)
             }
         }
         .sheet(isPresented: $asking) {
@@ -308,7 +314,6 @@ struct TranscriptRow: View {
                 .foregroundStyle(playing ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
                 .frame(width: 44, alignment: .leading)
             Text(line.text)
-                .fontDesign(.serif)
                 .fontWeight(playing ? .medium : .regular)
             Spacer(minLength: 0)
             if marked {
@@ -471,20 +476,34 @@ struct Scrubber: View {
     let player: AudioPlayer
     let duration: Double
     let file: URL
+    let lectureID: String
     @State private var drag: Double?
+    @State private var peaks: [Float] = []
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text((drag ?? player.time).clock).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            Slider(value: Binding(get: { drag ?? player.time }, set: { drag = $0 }), in: 0...max(duration, 1)) { editing in
-                if !editing, let d = drag {
-                    player.seek(file, to: d)
-                    drag = nil
-                }
+        let t = drag ?? player.time
+        HStack(spacing: 10) {
+            GeometryReader { geo in
+                WaveformView(peaks: Waveform.resample(peaks, 56), progress: t / max(duration, 1))
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { g in drag = max(0, min(1, g.location.x / geo.size.width)) * duration }
+                        .onEnded { _ in
+                            if let d = drag { player.seek(file, to: d) }
+                            drag = nil
+                        })
             }
-            .frame(minWidth: 140)
-            Text(duration.clock).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            .frame(minWidth: 170, maxHeight: 26)
+            Text(t.clock).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 6)
+        .accessibilityElement()
+        .accessibilityLabel("Position")
+        .accessibilityValue("\(t.clock) of \(duration.clock)")
+        .accessibilityAdjustableAction { dir in
+            let step = max(15, duration / 40)
+            player.seek(file, to: max(0, min(duration, player.time + (dir == .increment ? step : -step))))
+        }
+        .task(id: lectureID) { peaks = await Waveform.peaks(lectureID) ?? [] }
     }
 }
