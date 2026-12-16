@@ -22,27 +22,7 @@ struct LectureLiveActivity: Widget {
                         .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Bars(values: context.state.bars, count: 12)
-                        .frame(width: 64, height: 22)
-                        .padding(.trailing, 4)
-                }
-                DynamicIslandExpandedRegion(.bottom) {
-                    HStack(alignment: .center, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(context.attributes.subject)
-                                .font(.footnote.weight(.semibold))
-                                .lineLimit(1)
-                            if !context.state.lastLine.isEmpty {
-                                Text(context.state.lastLine)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(2)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        MarkButton()
-                    }
-                    .padding(.horizontal, 4)
+                    MarkButton().padding(.trailing, 4)
                 }
             } compactLeading: {
                 Circle().fill(.red).frame(width: 8, height: 8).padding(.leading, 2)
