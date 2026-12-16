@@ -85,7 +85,7 @@ struct LiveView: View {
                 CameraView { img in
                     camera = false
                     guard let img, let l = session.lecture else { return }
-                    let t = Date().timeIntervalSince(l.started)
+                    let t = Date().timeIntervalSince(session.started)
                     Task {
                         let text = await MaterialText.from(image: img)
                         if !text.isEmpty {

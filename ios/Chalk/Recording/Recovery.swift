@@ -11,6 +11,14 @@ enum Recovery {
         let pieces = files.loadPieces()
         l.pieces = max(l.pieces, (pieces.map(\.n).max() ?? -1) + 1)
         l.duration = max(l.duration, pieces.map { $0.t0 + $0.dur }.max() ?? 0)
+        if FileManager.default.fileExists(atPath: files.audioMore.path) {
+            // died while continuing the class: finish the added part from its pieces if needed, then join it on
+            if !playable(files.audioMore) {
+                let from = AudioJoin.duration(files.audio)
+                rebuildAudio(files, pieces: pieces.filter { $0.t0 >= from - 0.5 }, to: files.audioMore)
+            }
+            AudioJoin.appendSync(files.audioMore, to: files.audio)
+        }
         if !playable(files.audio) {
             rebuildAudio(files, pieces: pieces)
         }
@@ -27,7 +35,8 @@ enum Recovery {
     }
 
     /// The full recording is only finished at End; if the app died first, join the piece files instead.
-    static func rebuildAudio(_ files: LectureFiles, pieces: [Piece]) {
+    static func rebuildAudio(_ files: LectureFiles, pieces: [Piece], to target: URL? = nil) {
+        let dest = target ?? files.audio
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatMPEG4AAC,
             AVSampleRateKey: Recorder.rate,
@@ -35,9 +44,9 @@ enum Recovery {
             AVEncoderBitRateKey: 32000,
         ]
         let fmt = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Recorder.rate, channels: 1, interleaved: false)!
-        try? FileManager.default.removeItem(at: files.audio)
+        try? FileManager.default.removeItem(at: dest)
         do {
-            let out = try AVAudioFile(forWriting: files.audio, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+            let out = try AVAudioFile(forWriting: dest, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
             for p in pieces.sorted(by: { $0.n < $1.n }) {
                 guard let s = Wav.read(files.pieceURL(p.n)), !s.isEmpty,
                       let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(s.count)) else { continue }

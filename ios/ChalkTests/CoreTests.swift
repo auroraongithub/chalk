@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import Chalk
 
@@ -89,6 +90,28 @@ final class TranscriptTests: XCTestCase {
         let segs = try GroqEngine.parse(Data(json.utf8))
         XCTAssertEqual(segs.map(\.text), ["Okay good morning class.", "Today naman, normalization."])
         XCTAssertEqual(segs[1].start, 6.0)
+    }
+
+    func testJoinAddedRecording() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "join-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16000.0,
+                                       AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32000]
+        let fmt = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+        func write(_ url: URL, seconds: Int) throws {
+            var f: AVAudioFile? = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+            let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(16000 * seconds))!
+            buf.frameLength = buf.frameCapacity
+            for i in 0..<Int(buf.frameLength) { buf.floatChannelData![0][i] = sin(Float(i) * 0.05) * 0.3 }
+            try f?.write(from: buf)
+            f = nil
+        }
+        let main = dir.appending(path: "audio.m4a"), more = dir.appending(path: "audio-more.m4a")
+        try write(main, seconds: 3)
+        try write(more, seconds: 2)
+        AudioJoin.appendSync(more, to: main)
+        XCTAssertEqual(AudioJoin.duration(main), 5, accuracy: 0.3)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: more.path))
     }
 
     func testLoudOnlyWithSpeechLevelAudio() {

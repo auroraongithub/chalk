@@ -28,6 +28,8 @@ final class RecordingSession {
     private var lastLevelUI: Date = .distantPast
 
     private(set) var demoMode = false
+    /// Recording more of a class that was already ended (its audio goes to audio-more.m4a until End).
+    private var continuing = false
 
     var isRecording: Bool { recorder != nil || demoMode }
 
@@ -49,14 +51,20 @@ final class RecordingSession {
 
     var elapsed: Double { lecture.map { Date().timeIntervalSince($0.started) } ?? 0 }
 
-    func start(_ l: Lecture) throws {
+    /// `continuing`: record more of an existing class (ended by accident, or the app was closed). New pieces and
+    /// times carry on after the old ones, the audio is joined on at End, and the notes are written again.
+    func start(_ l: Lecture, continuing more: Bool = false) throws {
         guard recorder == nil else { return }
         let files = LectureFiles(id: l.id)
+        let old = files.loadPieces()
+        let firstPiece = more ? max(l.pieces, (old.map(\.n).max() ?? -1) + 1) : 0
+        let fromTime = more ? max(l.duration, old.map { $0.t0 + $0.dur }.max() ?? 0, AudioJoin.duration(files.audio)) : 0
         // with Groq each piece comes back in about a second, so shorter pieces put text on screen sooner
         // (Groq counts at least 10 s per request); custom lengths from Developer settings still win
         let custom = UserDefaults.standard.object(forKey: "minPiece") != nil
         let short = GroqEngine.usable && !custom
-        let rec = Recorder(settings: .init(minPiece: short ? 10 : Tuning.minPiece, maxPiece: short ? 15 : Tuning.maxPiece))
+        let rec = Recorder(settings: .init(minPiece: short ? 10 : Tuning.minPiece, maxPiece: short ? 15 : Tuning.maxPiece),
+                           startPiece: firstPiece, startTime: fromTime)
         rec.onPiece = { [weak self] n, t0, samples in
             // recorder queue: write the piece, then hand it over
             try? Wav.write(samples, to: files.pieceURL(n))
@@ -72,11 +80,22 @@ final class RecordingSession {
                 self.updateActivity()
             }
         }
-        try rec.start(writingTo: files.audio)
+        if more { try? FileManager.default.removeItem(at: files.audioMore) }
+        try rec.start(writingTo: more ? files.audioMore : files.audio)
         recorder = rec
         lecture = l
-        lines = []
-        started = l.started
+        continuing = more
+        lines = more ? Array(old.flatMap(\.lines).suffix(6)) : []
+        // the timer carries on from where the class stopped
+        started = more ? Date().addingTimeInterval(-fromTime) : l.started
+        if more {
+            // send the new pieces and ask for the notes again once this part ends
+            var s = files.loadSync()
+            s.ended = false
+            s.notified = false
+            if s.phase != .none { s.phase = .none }
+            files.saveSync(s)
+        }
         lastVoice = .now
         askedOver = false
         l.state = .recording
@@ -158,6 +177,11 @@ final class RecordingSession {
             newPiece(l.id, n: p.n, t0: p.t0, dur: Double(p.samples.count) / Recorder.rate)
         }
         recorder = nil
+        if continuing {
+            continuing = false
+            let files = LectureFiles(id: l.id)
+            AudioJoin.append(files.audioMore, to: files.audio) {}
+        }
         // the full recording is closed now, so transcribed pieces' audio can go
         if !Tuning.keepPieces {
             for p in LectureFiles(id: l.id).loadPieces() where p.done {
@@ -183,13 +207,13 @@ final class RecordingSession {
     private func startActivity(_ l: Lecture) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let attrs = LectureActivityAttributes(subject: l.subject?.name ?? "Class")
-        let state = LectureActivityAttributes.ContentState(started: l.started, lastLine: "", marks: 0, paused: false)
+        let state = LectureActivityAttributes.ContentState(started: started, lastLine: "", marks: 0, paused: false)
         activity = try? Activity.request(attributes: attrs, content: .init(state: state, staleDate: nil))
     }
 
     private func updateActivity() {
         guard let activity, let l = lecture else { return }
-        let state = LectureActivityAttributes.ContentState(started: l.started, lastLine: lines.last?.text ?? "",
+        let state = LectureActivityAttributes.ContentState(started: started, lastLine: lines.last?.text ?? "",
                                                            marks: l.marks.count, paused: interrupted)
         Task { await activity.update(.init(state: state, staleDate: nil)) }
     }

@@ -105,6 +105,9 @@ struct LectureView: View {
                         AddMaterialMenu(lectureID: l.id, status: $materialStatus)
                     }
                     Divider()
+                    // ended by mistake, or the app was closed: record more into this same class
+                    Button("Continue Recording", systemImage: "record.circle") { Task { await continueRecording(l) } }
+                        .disabled(RecordingSession.shared.isRecording)
                     Button("Rename", systemImage: "pencil") { title = l.title; renaming = true }
                     if Tuning.devMode {
                         Button("Transcribe Again", systemImage: "waveform") {
@@ -255,6 +258,20 @@ struct LectureView: View {
         }
         try? ctx.save()
         NotesSync.shared.kick(l.id)
+    }
+
+    private func continueRecording(_ l: Lecture) async {
+        guard await AVAudioApplication.requestRecordPermission() else {
+            notesError = "Chalk needs the microphone. Turn it on in Settings > Apps > Chalk."
+            return
+        }
+        player.stop()
+        do {
+            try RecordingSession.shared.start(l, continuing: true)
+            AppRouter.shared.showLive = true
+        } catch {
+            notesError = "Couldn't start recording: \(error.localizedDescription)"
+        }
     }
 
     /// Takes a line out of the transcript (the audio stays). Undo isn't offered, so it's a deliberate swipe or menu tap.

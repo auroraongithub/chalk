@@ -36,6 +36,8 @@ struct LectureFiles {
     }
 
     var audio: URL { dir.appending(path: "audio.m4a") }
+    /// A recording added to the class later ("Continue Recording"); joined onto audio.m4a at End.
+    var audioMore: URL { dir.appending(path: "audio-more.m4a") }
     var transcriptURL: URL { dir.appending(path: "transcript.json") }
     var piecesDir: URL {
         let u = dir.appending(path: "pieces", directoryHint: .isDirectory)
