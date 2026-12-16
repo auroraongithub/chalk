@@ -75,6 +75,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
 /// The app's own type: New York for titles and the class's words, the system font for controls.
 extension View {
+    /// A filled ink button whose glyph flips with the theme, so it reads in light and dark.
+    func inkProminent() -> some View {
+        buttonStyle(.glassProminent).tint(Color(.label)).foregroundStyle(Color(.systemBackground))
+    }
+
     /// The one ground every main screen sits on: the plain system background, no grey grouped fill.
     func page() -> some View {
         scrollContentBackground(.hidden).background(Color(.systemBackground))

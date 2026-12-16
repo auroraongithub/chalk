@@ -95,7 +95,7 @@ struct PrimaryButton: View {
         Button(action: action) {
             Text(title).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
         }
-        .buttonStyle(.glassProminent)
+        .inkProminent()
         .controlSize(.large)
         .disabled(disabled)
     }

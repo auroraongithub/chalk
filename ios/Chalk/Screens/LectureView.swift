@@ -20,6 +20,7 @@ struct LectureView: View {
     @State private var asking = false
     @State private var changing = false
     @State private var confirmRewrite = false
+    @State private var confirmContinue = false
     @State private var materialStatus: String?
     @State private var notesError: String?
     @State private var loadedMD = ""
@@ -87,7 +88,7 @@ struct LectureView: View {
             ToolbarItem(placement: .topBarTrailing) {
               // one glass shape, the two icons close together
               HStack(spacing: 0) {
-                Button("Ask", systemImage: "questionmark.bubble") { asking = true }
+                Button("Ask", systemImage: "bubble.left") { asking = true }
                     .disabled(!NotesLink.isLinked || l.state != .done)
                     .frame(width: 38)
                 Menu {
@@ -111,9 +112,6 @@ struct LectureView: View {
                         AddMaterialMenu(lectureID: l.id, status: $materialStatus)
                     }
                     Divider()
-                    // ended by mistake, or the app was closed: record more into this same class
-                    Button("Continue Recording", systemImage: "record.circle") { Task { await continueRecording(l) } }
-                        .disabled(RecordingSession.shared.isRecording)
                     Button("Rename", systemImage: "pencil") { title = l.title; renaming = true }
                     if Tuning.devMode {
                         Button("Transcribe Again", systemImage: "waveform") {
@@ -126,6 +124,16 @@ struct LectureView: View {
                     Image(systemName: "ellipsis")
                 }
                 .frame(width: 38)
+                // shown from the ⋯ button that asked for it
+                .confirmationDialog("Write the notes again?", isPresented: $confirmRewrite, titleVisibility: .visible) {
+                    Button("Write Again", role: .destructive) {
+                        Task {
+                            do { try await NotesSync.shared.regenerate(l.id); doc = nil } catch { notesError = error.localizedDescription }
+                        }
+                    }
+                } message: {
+                    Text("Your edits to these notes are replaced.")
+                }
               }
             }
             ToolbarItem(placement: .bottomBar) {
@@ -139,21 +147,21 @@ struct LectureView: View {
             ToolbarItem(placement: .bottomBar) {
                 Scrubber(player: player, duration: max(l.duration, player.duration), file: LectureFiles(id: id).audio, lectureID: id)
             }
+            // ended by mistake, or the app was closed: record more into this same class
+            ToolbarItem(placement: .bottomBar) {
+                Button("Continue Recording", systemImage: "record.circle") { confirmContinue = true }
+                    .tint(.red)
+                    .disabled(RecordingSession.shared.isRecording)
+                    .confirmationDialog("Record more into this class?", isPresented: $confirmContinue, titleVisibility: .visible) {
+                        Button("Continue Recording") { Task { await continueRecording(l) } }
+                    }
+            }
         }
         .sheet(isPresented: $asking) {
             AskView(lectureID: l.id, title: "\(l.subject?.name ?? "") · \(l.displayTitle)")
         }
         .sheet(isPresented: $changing) {
             ChangeNotesSheet(lectureID: l.id).presentationDetents([.medium])
-        }
-        .confirmationDialog("Write the notes again?", isPresented: $confirmRewrite, titleVisibility: .visible) {
-            Button("Write Again", role: .destructive) {
-                Task {
-                    do { try await NotesSync.shared.regenerate(l.id); doc = nil } catch { notesError = error.localizedDescription }
-                }
-            }
-        } message: {
-            Text("New notes replace these, including your edits.")
         }
         .alert("Notes", isPresented: Binding(get: { notesError != nil }, set: { if !$0 { notesError = nil } })) {
             Button("OK") {}

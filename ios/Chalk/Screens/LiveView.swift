@@ -66,7 +66,7 @@ struct LiveView: View {
                         .buttonStyle(.glassProminent)
                         .tint(.red)
                         // on the button, so the question comes out of End
-                        .confirmationDialog("End recording?", isPresented: $confirmEnd, titleVisibility: .visible) {
+                        .confirmationDialog("End recording?", isPresented: $confirmEnd, titleVisibility: .hidden) {
                             Button("End Recording", role: .destructive) {
                                 session.end()
                                 dismiss()

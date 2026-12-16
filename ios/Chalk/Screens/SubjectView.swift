@@ -114,12 +114,14 @@ struct SubjectView: View {
                             Image(systemName: session.isRecording ? "waveform" : "plus")
                         }
                         .buttonStyle(.glassProminent)
+                        .tint(session.isRecording ? .red : Color(.label))
+                        .foregroundStyle(session.isRecording ? Color.white : Color(.systemBackground))
                         .accessibilityLabel(session.isRecording ? "Recording" : "New recording")
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                       // one glass shape, the two icons close together
                       HStack(spacing: 0) {
-                        Button("Study", systemImage: "book") { studying = true }
+                        Button("Study", systemImage: "book.closed") { studying = true }
                             .disabled(!NotesLink.isLinked || s.lectures.isEmpty)
                             .frame(width: 38)
                         Menu {

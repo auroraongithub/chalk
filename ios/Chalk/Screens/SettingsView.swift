@@ -23,6 +23,7 @@ struct SettingsView: View {
                 Section {
                     if hasGroq {
                         Toggle(isOn: $groqOn) { Label("Transcribe Online", systemImage: "icloud") }
+                            .tint(.green)
                             .onChange(of: groqOn) { GroqEngine.enabled = groqOn; service.kick() }
                     }
                     NavigationLink(value: "model") {

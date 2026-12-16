@@ -23,7 +23,7 @@ struct NotesPane: View {
                 } description: {
                     Text("Notes are optional. Your transcripts work without them. To get study notes after class, link your notes computer.")
                 } actions: {
-                    Button("Set Up Notes") { showLink = true }.buttonStyle(.glassProminent)
+                    Button("Set Up Notes") { showLink = true }.inkProminent()
                 }
             } else if lecture.state != .done {
                 ContentUnavailableView("No Notes Yet", systemImage: "doc.text",
@@ -43,7 +43,7 @@ struct NotesPane: View {
                     } description: {
                         Text(state.error ?? "Couldn't write the notes.")
                     } actions: {
-                        Button("Try Again") { regenerate() }.buttonStyle(.glassProminent)
+                        Button("Try Again") { regenerate() }.inkProminent()
                     }
                 case .none, .ready:
                     ContentUnavailableView {
@@ -51,7 +51,7 @@ struct NotesPane: View {
                     } description: {
                         Text("Notes haven't been written for this class.")
                     } actions: {
-                        Button("Write Notes") { regenerate() }.buttonStyle(.glassProminent)
+                        Button("Write Notes") { regenerate() }.inkProminent()
                     }
                 }
             }
@@ -150,33 +150,53 @@ struct ChangeNotesSheet: View {
     }
 }
 
-/// Questions about one class, answered from its transcript and notes.
+/// One conversation about a class, kept on the phone (chats.json next to the recording).
+struct AskChat: Codable, Identifiable, Hashable {
+    struct Turn: Codable, Hashable { var q: String; var a: String? }
+    var id = UUID().uuidString
+    var title = ""
+    var created = Date.now
+    var turns: [Turn] = []
+
+    var name: String { title.isEmpty ? (turns.first?.q ?? "New Chat") : title }
+
+    static func url(_ lectureID: String) -> URL { LectureFiles(id: lectureID).dir.appending(path: "chats.json") }
+    static func load(_ lectureID: String) -> [AskChat] {
+        guard let d = try? Data(contentsOf: url(lectureID)), let c = try? JSONDecoder().decode([AskChat].self, from: d) else { return [] }
+        return c.sorted { $0.created > $1.created }
+    }
+    static func save(_ lectureID: String, _ chats: [AskChat]) {
+        let kept = chats.filter { !$0.turns.isEmpty }
+        if let d = try? JSONEncoder().encode(kept) { try? d.write(to: url(lectureID)) }
+    }
+}
+
+/// Questions about one class, answered from its transcript and notes. Several chats per class.
 struct AskView: View {
     let lectureID: String
     let title: String
     @Environment(\.dismiss) private var dismiss
-    @State private var turns: [(q: String, a: String?)] = []
+    @State private var chats: [AskChat] = []
+    @State private var current = AskChat()
     @State private var question = ""
     @State private var error: String?
+    @State private var renaming = false
+    @State private var newName = ""
+    @State private var confirmDelete = false
     @FocusState private var focused: Bool
+
+    private var waiting: Bool { current.turns.last.map { $0.a == nil } ?? false }
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        if turns.isEmpty {
-                            Text("Ask anything about this class.")
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.top, 40)
-                        }
-                        ForEach(Array(turns.enumerated()), id: \.offset) { i, t in
+                        ForEach(Array(current.turns.enumerated()), id: \.offset) { i, t in
                             Text(t.q)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
-                                .background(Color.accentColor, in: .rect(cornerRadius: 18))
-                                .foregroundStyle(.white)
+                                .background(Color(.secondarySystemFill), in: .rect(cornerRadius: 18))
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                             if let a = t.a {
                                 Text(Self.markdown(a))
@@ -191,7 +211,22 @@ struct AskView: View {
                     }
                     .padding()
                 }
-                .onChange(of: turns.count) { withAnimation { proxy.scrollTo(turns.count - 1, anchor: .bottom) } }
+                .overlay {
+                    if current.turns.isEmpty {
+                        VStack(spacing: 10) {
+                            Image(systemName: "bubble.left.and.bubble.right")
+                                .font(.system(size: 40, weight: .light))
+                                .foregroundStyle(.secondary)
+                            Text("Ask anything about this class")
+                                .font(.title3.weight(.semibold))
+                            Text(title).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 32)
+                        .offset(y: -40)
+                    }
+                }
+                .onChange(of: current.turns.count) { withAnimation { proxy.scrollTo(current.turns.count - 1, anchor: .bottom) } }
             }
             .safeAreaInset(edge: .bottom) {
                 HStack(alignment: .bottom, spacing: 8) {
@@ -202,24 +237,62 @@ struct AskView: View {
                         .padding(.vertical, 10)
                         .glassEffect(.regular, in: .rect(cornerRadius: 20))
                     Button { send() } label: { Image(systemName: "arrow.up").font(.headline).frame(width: 30, height: 30) }
-                        .buttonStyle(.glassProminent)
+                        .inkProminent()
                         .buttonBorderShape(.circle)
-                        .disabled(question.trimmingCharacters(in: .whitespaces).isEmpty || turns.last?.a == nil && !turns.isEmpty)
+                        .disabled(question.trimmingCharacters(in: .whitespaces).isEmpty || waiting)
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 8)
             }
-            .navigationTitle("Ask")
-            .navigationSubtitle(title)
+            .navigationTitle(current.turns.isEmpty ? "Ask" : current.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        Button("New Chat", systemImage: "square.and.pencil") { newChat() }
+                            .disabled(current.turns.isEmpty)
+                        if !chats.isEmpty {
+                            Section("Chats") {
+                                ForEach(chats) { c in
+                                    Button { open(c) } label: {
+                                        if c.id == current.id { Label(c.name, systemImage: "checkmark") } else { Text(c.name) }
+                                    }
+                                }
+                            }
+                        }
+                        if !current.turns.isEmpty {
+                            Section {
+                                Button("Rename", systemImage: "pencil") { newName = current.name; renaming = true }
+                                Button("Delete Chat", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "list.bullet")
+                    }
+                    .accessibilityLabel("Chats")
+                    .confirmationDialog("Delete this chat?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                        Button("Delete Chat", role: .destructive) { deleteCurrent() }
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } }
+            }
+            .alert("Rename Chat", isPresented: $renaming) {
+                TextField("Name", text: $newName)
+                Button("Cancel", role: .cancel) {}
+                Button("Save") {
+                    current.title = newName.trimmingCharacters(in: .whitespaces)
+                    store()
+                }
             }
             .onAppear {
                 if Demo.isOn {
-                    turns = [("Ano yung difference ng 2NF at 3NF?",
-                              "**2NF** removes *partial* dependencies: every non-key column depends on the whole key.\n\n**3NF** also removes *transitive* dependencies: non-key columns don't depend on other non-key columns. Sir said this will be on the prelim.")]
-                } else { focused = true }
+                    current.turns = [.init(q: "What's the difference between 2NF and 3NF?",
+                                           a: "**2NF** removes *partial* dependencies: every non-key column depends on the whole key.\n\n**3NF** also removes *transitive* dependencies: non-key columns don't depend on other non-key columns. The professor said this will be on the prelim.")]
+                    chats = [current]
+                } else {
+                    chats = AskChat.load(lectureID)
+                    focused = true
+                }
             }
         }
     }
@@ -228,19 +301,50 @@ struct AskView: View {
         (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
     }
 
+    private func newChat() {
+        store()
+        current = AskChat()
+        error = nil
+        focused = true
+    }
+
+    private func open(_ c: AskChat) {
+        store()
+        current = c
+        error = nil
+    }
+
+    private func deleteCurrent() {
+        chats.removeAll { $0.id == current.id }
+        AskChat.save(lectureID, chats)
+        current = AskChat()
+    }
+
+    /// Put the open chat in the list (newest first) and write the list.
+    private func store() {
+        guard !current.turns.isEmpty, !Demo.isOn else { return }
+        chats.removeAll { $0.id == current.id }
+        chats.insert(current, at: 0)
+        AskChat.save(lectureID, chats)
+    }
+
     private func send() {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
-        let history = turns.flatMap { t in t.a.map { [["r": "u", "t": t.q], ["r": "a", "t": $0]] } ?? [] }
-        turns.append((q, nil))
+        let history = current.turns.flatMap { t in t.a.map { [["r": "u", "t": t.q], ["r": "a", "t": $0]] } ?? [] }
+        current.turns.append(.init(q: q, a: nil))
         question = ""
         error = nil
+        let chatID = current.id
         Task {
             do {
                 let a = try await NotesSync.shared.ask(lectureID, q, history: history)
-                turns[turns.count - 1].a = a
+                guard current.id == chatID else { return }
+                current.turns[current.turns.count - 1].a = a
+                store()
             } catch {
-                turns.removeLast()
+                guard current.id == chatID else { return }
+                current.turns.removeLast()
                 question = q
                 self.error = error.localizedDescription
             }

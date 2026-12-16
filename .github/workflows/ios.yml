@@ -122,6 +122,10 @@ jobs:
           shot 18-lecture-dark -screen lecture
           shot 19-notes-dark -screen lecture-notes
           shot 19b-notes-image-dark -screen notes-image
+          shot 19c-subject-dark -screen subject
+          shot 19d-ask-dark -screen ask
+          shot 19e-study-dark -screen study
+          shot 19f-settings-dark -screen settings
       - uses: actions/upload-artifact@v4
         if: always()
         with:
