@@ -85,10 +85,11 @@ struct LectureView: View {
                 .frame(width: 96)
             }
             ToolbarItem(placement: .topBarTrailing) {
+              // one glass shape, the two icons close together
+              HStack(spacing: 0) {
                 Button("Ask", systemImage: "text.bubble") { asking = true }
                     .disabled(!NotesLink.isLinked || l.state != .done)
-            }
-            ToolbarItem(placement: .topBarTrailing) {
+                    .frame(width: 38)
                 Menu {
                     if tab == .notes {
                         if let doc {
@@ -124,6 +125,8 @@ struct LectureView: View {
                 } label: {
                     Image(systemName: "ellipsis")
                 }
+                .frame(width: 38)
+              }
             }
             ToolbarItem(placement: .bottomBar) {
                 Button {
