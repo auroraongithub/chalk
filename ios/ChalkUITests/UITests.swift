@@ -89,15 +89,15 @@ final class SettingsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "-screen", "settings"]
         app.launch()
-        // Theme is a pop-up menu: open it and pick Dark, then set it back
-        let theme = app.buttons["Theme"]
+        // Theme is a pop-up menu: tap its row, pick Dark, then set it back
+        let theme = app.staticTexts["Theme"]
         XCTAssertTrue(theme.waitForExistence(timeout: 15))
         theme.tap()
         let dark = app.buttons["Dark"]
         XCTAssertTrue(dark.waitForExistence(timeout: 5))
         dark.tap()
-        XCTAssertTrue(app.buttons["Theme"].waitForExistence(timeout: 5))
-        app.buttons["Theme"].tap()
+        XCTAssertTrue(theme.waitForExistence(timeout: 5))
+        theme.tap()
         app.buttons["Automatic"].tap()
     }
 }

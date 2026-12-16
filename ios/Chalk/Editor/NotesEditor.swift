@@ -279,7 +279,8 @@ struct BlockRow: View {
 
     private var isKeyTitle: Bool {
         guard doc.calloutColor(row.id) == Self.keyColor, let i = doc.index(row.id), i > 0 else { return false }
-        return doc.rows[i - 1].kind == .callout
+        // only a short title line; a callout that starts straight with its points keeps them in the normal colour
+        return doc.rows[i - 1].kind == .callout && row.text.count <= 40
     }
 
     private var textColor: UIColor {
