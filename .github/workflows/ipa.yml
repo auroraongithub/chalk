@@ -1,0 +1,43 @@
+# Just the .ipa, for installing quickly while the full ios workflow (tests, screenshots) runs alongside.
+name: ipa
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$x"
+      - name: Project
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+      - uses: actions/cache@v4
+        with:
+          path: ios/build/spm
+          key: spm-${{ hashFiles('ios/project.yml') }}
+      - name: Build .ipa
+        run: |
+          cd ios
+          set -o pipefail
+          xcodebuild build -project Chalk.xcodeproj -scheme Chalk -configuration Release -sdk iphoneos \
+            -destination "generic/platform=iOS" -derivedDataPath build/dd-device -clonedSourcePackagesDirPath build/spm \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tee build-device.log | grep -E "error:|BUILD" | head -60
+          app=$(find build/dd-device/Build/Products/Release-iphoneos -maxdepth 1 -name 'Chalk.app' | head -1)
+          test -d "$app/PlugIns/ChalkWidgets.appex"
+          mkdir -p ../out/Payload && cp -R "$app" ../out/Payload/
+          cd ../out && zip -qry Chalk.ipa Payload && ls -l Chalk.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: out/Chalk.ipa
