@@ -77,7 +77,6 @@ struct LectureView: View {
             .padding(.bottom, 6)
         }
         .navigationTitle(l.displayTitle)
-        .navigationSubtitle(l.subject?.name ?? "")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Ask", systemImage: "bubble.left.and.text.bubble.right") { asking = true }
