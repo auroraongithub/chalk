@@ -75,6 +75,8 @@ struct SubjectView: View {
                 }
             }
             .environment(\.editMode, $editMode)
+            .listStyle(.plain)
+            .page()
             .navigationTitle(s.name)
             .toolbar {
                 if editMode.isEditing {
@@ -254,6 +256,8 @@ struct WordListView: View {
                     .onDelete { subject.words.remove(atOffsets: $0); try? ctx.save() }
             }
         }
+        .listStyle(.plain)
+        .page()
         .navigationTitle("Word List")
     }
 

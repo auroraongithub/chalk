@@ -74,6 +74,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 }
 
 /// The app's own type: New York for titles and the class's words, the system font for controls.
+extension View {
+    /// The one ground every main screen sits on: the plain system background, no grey grouped fill.
+    func page() -> some View {
+        scrollContentBackground(.hidden).background(Color(.systemBackground))
+    }
+}
+
 enum Look {
     static func serif(_ f: UIFont) -> UIFont {
         f.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: f.pointSize) } ?? f

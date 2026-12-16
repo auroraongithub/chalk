@@ -38,9 +38,11 @@ struct HomeView: View {
                                     LabeledContent(s.name, value: "\(s.lectures.count)")
                                 }
                                 .contextMenu { moveMenu(s) }
+                                .listRowBackground(Color.clear)
                             }
                             if subs.isEmpty {
                                 Text("No subjects").foregroundStyle(.secondary)
+                                    .listRowBackground(Color.clear)
                             }
                         } header: {
                             Text(year.name)
@@ -51,6 +53,7 @@ struct HomeView: View {
                 }
             }
             .listStyle(.sidebar)
+            .page()
             .navigationTitle("Chalk")
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Classes, transcripts")
             .navigationDestination(for: Route.self) { r in
