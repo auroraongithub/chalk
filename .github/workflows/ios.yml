@@ -113,6 +113,7 @@ jobs:
           shot 12-subject -screen subject
           shot 13-subject-select -screen subject-select
           shot 13b-study -screen study
+          shot 13a-study-hub -screen study-hub
           shot 13c-study-guide -screen study-guide
           shot 14-settings -screen settings
           shot 15-dev -screen dev

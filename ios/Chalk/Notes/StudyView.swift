@@ -189,3 +189,89 @@ struct StudyGuideView: View {
         }
     }
 }
+
+/// Everything for studying one subject: ask across its classes, and its study guides.
+struct StudyHubView: View {
+    let subject: Subject
+    @State private var guides: [StudyStore.Guide] = []
+    @State private var making = false
+    @State private var asking = false
+    @State private var openGuide: StudyStore.Guide?
+
+    private var ready: [Lecture] { subject.lectures.filter { $0.state == .done }.sorted { $0.started < $1.started } }
+
+    var body: some View {
+        List {
+            Section {
+                Button { asking = true } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Ask About This Subject")
+                            Text("\(ready.count) classes").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "bubble.left")
+                    }
+                }
+                .foregroundStyle(.primary)
+                .disabled(ready.isEmpty)
+            }
+            Section("Study Guides") {
+                ForEach(guides) { g in
+                    NavigationLink { StudyGuideView(subject: subject.name, guide: g) } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(g.title)
+                                Text(g.created, format: .dateTime.month().day()).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "doc.text")
+                        }
+                    }
+                    .swipeActions {
+                        Button("Delete", systemImage: "trash", role: .destructive) {
+                            StudyStore.delete(subject.name, g.id)
+                            guides = StudyStore.list(subject.name)
+                        }
+                    }
+                }
+                if guides.isEmpty {
+                    Text("Pick classes or a whole term to make a reviewer with flashcards.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .page()
+        .navigationTitle("Study")
+        .navigationSubtitle(subject.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+            ToolbarItem(placement: .bottomBar) {
+                Button("New Study Guide", systemImage: "plus") { making = true }
+                    .labelStyle(.titleAndIcon)
+                    .inkProminent()
+                    .disabled(ready.isEmpty)
+            }
+        }
+        .sheet(isPresented: $making) {
+            StudySheet(subject: subject) { g in
+                guides = StudyStore.list(subject.name)
+                openGuide = g
+            }
+        }
+        .sheet(isPresented: $asking) {
+            AskView(title: subject.name, subject: (subject.name, ready.map(\.id)))
+        }
+        .navigationDestination(item: $openGuide) { g in StudyGuideView(subject: subject.name, guide: g) }
+        .onAppear {
+            guides = StudyStore.list(subject.name)
+            if Demo.isOn && guides.isEmpty {
+                guides = [.init(id: "demo-guide", title: "Midterm", created: .now.addingTimeInterval(-86400)),
+                          .init(id: "demo-guide2", title: "Prelim", created: .now.addingTimeInterval(-86400 * 30))]
+            }
+        }
+    }
+}

@@ -160,21 +160,30 @@ struct AskChat: Codable, Identifiable, Hashable {
 
     var name: String { title.isEmpty ? (turns.first?.q ?? "New Chat") : title }
 
-    static func url(_ lectureID: String) -> URL { LectureFiles(id: lectureID).dir.appending(path: "chats.json") }
-    static func load(_ lectureID: String) -> [AskChat] {
-        guard let d = try? Data(contentsOf: url(lectureID)), let c = try? JSONDecoder().decode([AskChat].self, from: d) else { return [] }
+    static func load(_ url: URL) -> [AskChat] {
+        guard let d = try? Data(contentsOf: url), let c = try? JSONDecoder().decode([AskChat].self, from: d) else { return [] }
         return c.sorted { $0.created > $1.created }
     }
-    static func save(_ lectureID: String, _ chats: [AskChat]) {
+    static func save(_ url: URL, _ chats: [AskChat]) {
         let kept = chats.filter { !$0.turns.isEmpty }
-        if let d = try? JSONEncoder().encode(kept) { try? d.write(to: url(lectureID)) }
+        if let d = try? JSONEncoder().encode(kept) { try? d.write(to: url) }
     }
 }
 
-/// Questions about one class, answered from its transcript and notes. Several chats per class.
+/// Questions about one class (or several classes of a subject), answered from transcripts and notes.
+/// Several chats each.
 struct AskView: View {
-    let lectureID: String
+    /// One class.
+    var lectureID: String = ""
     let title: String
+    /// A whole subject instead: these classes, chats kept with the subject.
+    var subject: (name: String, ids: [String])? = nil
+
+    private var chatsURL: URL {
+        if let subject { return StudyStore.dir(subject.name).appending(path: "chats.json") }
+        return LectureFiles(id: lectureID).dir.appending(path: "chats.json")
+    }
+    private var what: String { subject == nil ? "class" : "subject" }
     @Environment(\.dismiss) private var dismiss
     @State private var chats: [AskChat] = []
     @State private var current = AskChat()
@@ -219,7 +228,7 @@ struct AskView: View {
                             Image(systemName: "bubble.left")
                                 .font(.system(size: 36, weight: .light))
                                 .foregroundStyle(.secondary)
-                            Text("Ask anything about this class")
+                            Text("Ask anything about this \(what)")
                                 .font(.title3.weight(.semibold))
                             Text(title).font(.subheadline).foregroundStyle(.secondary)
                         }
@@ -233,7 +242,7 @@ struct AskView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 HStack(alignment: .bottom, spacing: 8) {
-                    TextField("Ask about this class", text: $question, axis: .vertical)
+                    TextField("Ask about this \(what)", text: $question, axis: .vertical)
                         .lineLimit(1...5)
                         .focused($focused)
                         .padding(.horizontal, 14)
@@ -293,7 +302,7 @@ struct AskView: View {
                                            a: "**2NF** removes *partial* dependencies: every non-key column depends on the whole key.\n\n**3NF** also removes *transitive* dependencies: non-key columns don't depend on other non-key columns. The professor said this will be on the prelim.")]
                     chats = [current]
                 } else {
-                    chats = AskChat.load(lectureID)
+                    chats = AskChat.load(chatsURL)
                     focused = true
                 }
             }
@@ -319,7 +328,7 @@ struct AskView: View {
 
     private func deleteCurrent() {
         chats.removeAll { $0.id == current.id }
-        AskChat.save(lectureID, chats)
+        AskChat.save(chatsURL, chats)
         current = AskChat()
     }
 
@@ -328,7 +337,7 @@ struct AskView: View {
         guard !current.turns.isEmpty, !Demo.isOn else { return }
         chats.removeAll { $0.id == current.id }
         chats.insert(current, at: 0)
-        AskChat.save(lectureID, chats)
+        AskChat.save(chatsURL, chats)
     }
 
     private func send() {
@@ -341,7 +350,12 @@ struct AskView: View {
         let chatID = current.id
         Task {
             do {
-                let a = try await NotesSync.shared.ask(lectureID, q, history: history)
+                let a: String
+                if let subject {
+                    a = try await NotesSync.shared.ask(ids: subject.ids, subject: subject.name, q, history: history)
+                } else {
+                    a = try await NotesSync.shared.ask(lectureID, q, history: history)
+                }
                 guard current.id == chatID else { return }
                 current.turns[current.turns.count - 1].a = a
                 store()

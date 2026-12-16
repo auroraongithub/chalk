@@ -303,6 +303,14 @@ final class NotesSync {
         return r["answer"] as? String ?? ""
     }
 
+    /// A question across several classes of a subject.
+    func ask(ids: [String], subject: String, _ q: String, history: [[String: String]]) async throws -> String {
+        guard let api = NotesAPI.current else { throw NotesError.notLinked }
+        for id in ids { await push(id) }
+        let r = try await api.json("POST", "ask", body: ["ids": ids, "subject": subject, "q": q, "history": history], timeout: 240)
+        return r["answer"] as? String ?? ""
+    }
+
     func study(ids: [String], subject: String, focus: String) async throws -> String {
         guard let api = NotesAPI.current else { throw NotesError.notLinked }
         for id in ids { await push(id) }

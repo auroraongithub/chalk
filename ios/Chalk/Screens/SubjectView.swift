@@ -16,6 +16,7 @@ struct SubjectView: View {
     @State private var studying = false
     @State private var guides: [StudyStore.Guide] = []
     @State private var openGuide: StudyStore.Guide?
+    @State private var showHub = false
     @State private var starting = false
     @State private var session = RecordingSession.shared
     @State private var search = ""
@@ -49,24 +50,6 @@ struct SubjectView: View {
                         }
                         if term.lectures.isEmpty {
                             Text("No classes").foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                if !guides.isEmpty {
-                    Section("Study Guides") {
-                        ForEach(guides) { g in
-                            NavigationLink { StudyGuideView(subject: s.name, guide: g) } label: {
-                                VStack(alignment: .leading) {
-                                    Text(g.title)
-                                    Text(g.created, format: .dateTime.month().day()).font(.subheadline).foregroundStyle(.secondary)
-                                }
-                            }
-                            .swipeActions {
-                                Button("Delete", systemImage: "trash", role: .destructive) {
-                                    StudyStore.delete(s.name, g.id)
-                                    guides = StudyStore.list(s.name)
-                                }
-                            }
                         }
                     }
                 }
@@ -121,7 +104,7 @@ struct SubjectView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                       // one glass shape, the two icons close together
                       HStack(spacing: 0) {
-                        Button("Study", systemImage: "book.closed") { studying = true }
+                        Button("Study", systemImage: "book.closed") { showHub = true }
                             .disabled(!NotesLink.isLinked || s.lectures.isEmpty)
                             .frame(width: 38)
                         Menu {
@@ -198,12 +181,14 @@ struct SubjectView: View {
                 }
             }
             .navigationDestination(item: $openGuide) { g in StudyGuideView(subject: s.name, guide: g) }
+            .navigationDestination(isPresented: $showHub) { StudyHubView(subject: s) }
             .onAppear {
                 guides = StudyStore.list(s.name)
                 if Demo.isOn && guides.isEmpty {
                     guides = [.init(id: "demo-guide", title: "Midterm", created: .now.addingTimeInterval(-86400))]
                 }
                 if Demo.screen == "study" { studying = true }
+                if Demo.screen == "study-hub" { showHub = true }
                 if Demo.screen == "study-guide" { openGuide = guides.first }
                 if Demo.screen == "subject-select", let first = s.lectures.first {
                     editMode = .active
