@@ -554,6 +554,18 @@ class H(BaseHTTPRequestHandler):
                 m["started"] = float(b["started"])
                 save_meta(m["id"], m)
             return self.reply(200, m)
+        if p == ["ask"] and method == "POST":
+            # a question across several classes of a subject
+            b = self.jbody()
+            ids = [i for i in (b.get("ids") or []) if isinstance(i, str)][:60]
+            q2 = str(b.get("q") or "").strip()
+            if not ids or not q2:
+                raise ValueError("pick some classes and ask something")
+            classes = sorted(((meta(i), read_notes(i), transcript_text(i)) for i in ids),
+                             key=lambda c: c[0].get("started") or 0)
+            a = notes_writer.ask_many(CFG.get("notes") or {}, str(b.get("subject") or classes[0][0]["subject"]),
+                                      classes, q2, b.get("history") or [])
+            return self.reply(200, {"answer": a})
         if p == ["study"] and method == "POST":
             b = self.jbody()
             ids = [i for i in (b.get("ids") or []) if isinstance(i, str)][:60]

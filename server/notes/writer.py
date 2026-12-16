@@ -49,6 +49,23 @@ def ask(cfg, m, notes, transcript, question, history=()):
     return provider(cfg).run(prompts.ASK, user)
 
 
+def ask_many(cfg, subject, classes, question, history=()):
+    """classes: [(meta, notes, transcript)]. Notes always; transcripts too while they fit."""
+    chat = "\n".join("%s: %s" % ("Student" if h.get("r") == "u" else "You", h.get("t", "")) for h in history[-10:])
+    parts, room = [], 300000
+    for m, notes, transcript in classes:
+        t = time.strftime("%b %d", time.localtime(m.get("started") or time.time()))
+        body = "NOTES\n" + (notes or "(none)")
+        room -= len(body)
+        if transcript and len(transcript) < room:
+            body += "\n\nTRANSCRIPT\n" + transcript
+            room -= len(transcript)
+        parts.append("=== CLASS %s ===\n%s" % (t, body))
+    user = "Subject: %s\n\n%s\n\n%sQUESTION\n%s" % (
+        subject, "\n\n".join(parts), ("EARLIER\n" + chat + "\n\n") if chat else "", question)
+    return provider(cfg).run(prompts.ASK_MANY, user)
+
+
 def study(cfg, subject, classes, focus=""):
     """classes: [(meta, notes, transcript)]; uses notes, plus transcript when a class has no notes."""
     parts = []

@@ -74,9 +74,16 @@ ASK = BASE + """
 Answer the student's question about this class from the transcript (and notes). Be short and direct, in English.
 Say what the professor said (rephrased in English) and give the time, e.g. [12:34]. If the class did not cover it, say so in one line."""
 
+ASK_MANY = BASE + """
+
+Answer the student's question using several classes of one subject (their notes and, where given, transcripts).
+Be short and direct, in English. Say which class each point is from by its date (e.g. "Dec 3"), and give the time
+when you use a transcript, e.g. [Dec 3, 12:34]. If none of these classes covered it, say so in one line."""
+
 STUDY = BASE + FORMAT + """
 
 Make a reviewer for an exam from several lectures of one subject. Combine and deduplicate across classes, ordered
-by topic: an exam-focus callout (everything stressed, with the class date), a toggle heading per topic (visible:
+by topic: a callout titled "Key points" (what matters most across these classes, with the class date; only call
+something an exam or quiz topic when a professor said so), a toggle heading per topic (visible:
 the key points; folded: definitions as the professors explained them, in English; examples), then a "## Flashcards {toggle="true"}"
 with `question :: answer` lines, 15 to 50 cards."""

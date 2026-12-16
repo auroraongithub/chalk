@@ -174,6 +174,10 @@ class T(unittest.TestCase):
         st, o = call("POST", "/api/s/%s/ask" % sid, {"q": "what is 1NF?"})
         self.assertEqual(st, 200)
         self.assertTrue(o["answer"])
+        # ask across classes
+        st, o = call("POST", "/api/ask", {"subject": "CS 101", "ids": [sid], "q": "what is 1NF?"})
+        self.assertEqual(st, 200)
+        self.assertTrue(o["answer"])
         # study
         st, o = call("POST", "/api/study", {"subject": "CS 101", "ids": [sid]})
         for _ in range(100):
