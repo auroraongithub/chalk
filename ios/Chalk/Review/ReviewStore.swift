@@ -211,9 +211,9 @@ final class ReviewStore {
             let found = CardParse.cards(lectureID: l.id, md: md)
             guard !found.isEmpty else { continue }
             cards += found
-            places[l.id] = CardPlace(year: subject.year?.persistentModelID.storeID ?? "",
-                                     subject: subject.persistentModelID.storeID,
-                                     term: term.persistentModelID.storeID,
+            places[l.id] = CardPlace(year: subject.year?.cardKey ?? "",
+                                     subject: subject.cardKey,
+                                     term: term.cardKey,
                                      lecture: l.id)
         }
         return (cards, places)
@@ -241,3 +241,9 @@ final class ReviewStore {
         forget(cards.map(\.id))
     }
 }
+
+/// Keys for the Review tree and for pausing a whole year, subject or term. They have to stay the same across
+/// launches (pauses are saved), so they come from the name and when each was made, not from the store's IDs.
+extension SchoolYear { var cardKey: String { name + "@" + String(Int(created.timeIntervalSince1970 * 1000)) } }
+extension Subject { var cardKey: String { name + "@" + String(Int(created.timeIntervalSince1970 * 1000)) } }
+extension Term { var cardKey: String { (subject?.cardKey ?? "") + "/" + name + "@" + String(Int(created.timeIntervalSince1970 * 1000)) } }

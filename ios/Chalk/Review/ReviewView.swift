@@ -69,6 +69,8 @@ struct ReviewView: View {
     @State private var store = ReviewStore.shared
     @State private var sync = NotesSync.shared
     @State private var open: Set<String> = []
+    /// Subjects and terms the user folded; everything else shows.
+    @State private var closed: Set<String> = []
     @State private var round: PracticeRound?
 
     var body: some View {
@@ -86,7 +88,7 @@ struct ReviewView: View {
                     .listRowBackground(Color.clear)
                 }
                 ForEach(yearsWithCards) { y in
-                    let key = "y:" + y.persistentModelID.storeID
+                    let key = "y:" + y.cardKey
                     Section(isExpanded: expanded(key, firstOpen: y.persistentModelID == yearsWithCards.first?.persistentModelID)) {
                         ForEach(subjects(y)) { s in
                             subjectRows(s)
@@ -163,26 +165,26 @@ struct ReviewView: View {
     // MARK: tree
 
     private var yearsWithCards: [SchoolYear] {
-        years.filter { y in deck.cards.contains { deck.places[$0.lectureID]?.year == y.persistentModelID.storeID } }
+        years.filter { y in deck.cards.contains { deck.places[$0.lectureID]?.year == y.cardKey } }
     }
 
     private func subjects(_ y: SchoolYear) -> [Subject] {
         y.subjects
-            .filter { s in deck.places.values.contains { $0.subject == s.persistentModelID.storeID } }
+            .filter { s in deck.places.values.contains { $0.subject == s.cardKey } }
             .sorted { $0.lastUsed > $1.lastUsed }
     }
 
     @ViewBuilder
     private func subjectRows(_ s: Subject) -> some View {
-        let key = "s:" + s.persistentModelID.storeID
-        let terms = s.sortedTerms.reversed().filter { t in deck.places.values.contains { $0.term == t.persistentModelID.storeID } }
+        let key = "s:" + s.cardKey
+        let terms = s.sortedTerms.reversed().filter { t in deck.places.values.contains { $0.term == t.cardKey } }
         row(CardScope(key: key, title: s.name), depth: 0, hasKids: !terms.isEmpty)
-        if open.contains(key) {
+        if !closed.contains(key) {
             ForEach(Array(terms)) { t in
-                let tk = "t:" + t.persistentModelID.storeID
+                let tk = "t:" + t.cardKey
                 let ls = t.sortedLectures.filter { deck.places[$0.id] != nil }
                 row(CardScope(key: tk, title: t.name), depth: 1, hasKids: !ls.isEmpty, context: s.name)
-                if open.contains(tk) {
+                if !closed.contains(tk) {
                     ForEach(ls) { l in
                         row(CardScope(key: "l:" + l.id, title: l.title.isEmpty ? l.started.formatted(.dateTime.month(.abbreviated).day()) : l.displayTitle),
                             depth: 2, hasKids: false, context: s.name + " · " + t.name)
@@ -201,18 +203,18 @@ struct ReviewView: View {
             if hasKids {
                 Button {
                     withAnimation(.smooth(duration: 0.25)) {
-                        if open.contains(scope.key) { open.remove(scope.key) } else { open.insert(scope.key) }
+                        if closed.contains(scope.key) { closed.remove(scope.key) } else { closed.insert(scope.key) }
                     }
                 } label: {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(open.contains(scope.key) ? 90 : 0))
+                        .rotationEffect(.degrees(closed.contains(scope.key) ? 0 : 90))
                         .frame(width: 24, height: 36)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(open.contains(scope.key) ? "Collapse" : "Expand")
+                .accessibilityLabel(closed.contains(scope.key) ? "Expand" : "Collapse")
             } else {
                 Color.clear.frame(width: 24)
             }
@@ -280,15 +282,15 @@ struct ReviewView: View {
         guard Demo.isOn else { return }
         let db = years.flatMap(\.subjects).first { $0.name.hasPrefix("IT 212") }
         if let db {
-            open.insert("s:" + db.persistentModelID.storeID)
-            if let mid = db.sortedTerms.last { open.insert("t:" + mid.persistentModelID.storeID) }
+            open.insert("s:" + db.cardKey)
+            if let mid = db.sortedTerms.last { open.insert("t:" + mid.cardKey) }
         }
         switch Demo.screen {
         case "practice", "practice-answer":
             let due = deck.dueCards(in: CardScope(key: "all", title: ""))
             if !due.isEmpty { round = PracticeRound(title: "Due Today", cards: due, cram: false) }
         case "cards":
-            if let db { nav.reviewPath = [.cards(CardScope(key: "s:" + db.persistentModelID.storeID, title: db.name))] }
+            if let db { nav.reviewPath = [.cards(CardScope(key: "s:" + db.cardKey, title: db.name))] }
         default: break
         }
     }
