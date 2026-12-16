@@ -136,8 +136,10 @@ enum Demo {
     static let notes = """
     Normalization organizes tables so each fact is stored once. Today covered **1NF** and **2NF**; 3NF is next meeting.
 
-    <callout icon="⚠️" color="yellow_bg">
-    	**Quiz next Friday:** ER diagrams up to 2NF. Sir said to know how to spot a partial dependency.
+    <callout icon="📌" color="red">
+    	**Key points**
+    	- Quiz next Friday on ER diagrams up to 2NF [12:40]
+    	- Know how to spot a partial dependency [31:05]
     </callout>
 
     ## Why normalize {toggle="true"}

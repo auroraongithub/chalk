@@ -88,7 +88,7 @@ struct NotesEditor: View {
             photoFor = .some(id)
             return
         }
-        doc.turn(id, into: c.kind, toggle: c.toggle, columns: c.columns)
+        if c.keyPoints { doc.keyPoints(id) } else { doc.turn(id, into: c.kind, toggle: c.toggle, columns: c.columns) }
     }
 }
 
@@ -274,18 +274,22 @@ struct BlockRow: View {
         }
     }
 
-    /// The notes writer's yellow "Key points" callout is drawn as a red rule with a red title, not a beige box.
-    private static let keyColor = "yellow_bg"
+    /// A callout with a text colour (not a background) is drawn as a rule down its side in that colour, with its
+    /// short first line as a title in that colour: how "Key points" looks. A background colour gives a filled box.
+    private static func ruled(_ color: String?) -> UIColor? {
+        guard let c = color, !c.hasSuffix("_bg") else { return nil }
+        return NotionColor.base(c)
+    }
 
     private var isKeyTitle: Bool {
-        guard doc.calloutColor(row.id) == Self.keyColor, let i = doc.index(row.id), i > 0 else { return false }
+        guard Self.ruled(doc.calloutColor(row.id)) != nil, let i = doc.index(row.id), i > 0 else { return false }
         // only a short title line; a callout that starts straight with its points keeps them in the normal colour
         return doc.rows[i - 1].kind == .callout && row.text.count <= 40
     }
 
     private var textColor: UIColor {
         if row.kind == .todo && row.checked { return .secondaryLabel }
-        if isKeyTitle { return .systemRed }
+        if isKeyTitle, let c = Self.ruled(doc.calloutColor(row.id)) { return c }
         if let c = row.color, !c.hasSuffix("_bg"), let base = NotionColor.base(c) { return base }
         return .label
     }
@@ -383,10 +387,10 @@ struct BlockRow: View {
     }
 
     @ViewBuilder private var background: some View {
-        if row.kind == .callout && row.color == Self.keyColor {
-            keyRule.padding(.leading, CGFloat(row.depth) * 22).padding(.top, 4)
-        } else if doc.calloutColor(row.id) == Self.keyColor {
-            keyRule.padding(.leading, CGFloat(doc.calloutDepth(row.id)) * 22)
+        if row.kind == .callout, let c = Self.ruled(row.color) {
+            rule(c).padding(.leading, CGFloat(row.depth) * 22).padding(.top, 4)
+        } else if let c = Self.ruled(doc.calloutColor(row.id)) {
+            rule(c).padding(.leading, CGFloat(doc.calloutDepth(row.id)) * 22)
                 .padding(.bottom, doc.endsCallout(row.id) ? 0 : -2)
         } else if row.kind == .callout {
             let r: CGFloat = doc.endsCallout(row.id) ? 8 : 0
@@ -412,9 +416,9 @@ struct BlockRow: View {
         }
     }
 
-    private var keyRule: some View {
+    private func rule(_ c: UIColor) -> some View {
         HStack(spacing: 0) {
-            Rectangle().fill(Color.red).frame(width: 2.5)
+            Rectangle().fill(Color(c)).frame(width: 2.5)
             Spacer(minLength: 0)
         }
         .padding(.leading, -10)
@@ -503,7 +507,10 @@ struct BlockMenu: View {
             List {
                 Section("Turn Into") {
                     ForEach(SlashChoice.all.filter { $0.kind != .divider && $0.kind != .image }) { c in
-                        Button { doc.turn(id, into: c.kind, toggle: c.toggle, columns: c.columns); done() } label: {
+                        Button {
+                            if c.keyPoints { doc.keyPoints(id) } else { doc.turn(id, into: c.kind, toggle: c.toggle, columns: c.columns) }
+                            done()
+                        } label: {
                             Label(c.title, systemImage: c.symbol)
                         }
                         .tint(.primary)
@@ -548,6 +555,7 @@ struct SlashChoice: Identifiable, Hashable {
     let kind: Block.Kind
     var toggle = false
     var columns = 0
+    var keyPoints = false
     var keywords = ""
 
     static let all: [SlashChoice] = [
@@ -566,6 +574,7 @@ struct SlashChoice: Identifiable, Hashable {
         .init(title: "Toggle Heading 4", symbol: "chevron.right.2", kind: .h4, toggle: true, keywords: "toggle h4"),
         .init(title: "Quote", symbol: "text.quote", kind: .quote, keywords: "quote blockquote"),
         .init(title: "Callout", symbol: "exclamationmark.bubble", kind: .callout, keywords: "callout note warning"),
+        .init(title: "Key Points", symbol: "pin", kind: .callout, keyPoints: true, keywords: "key points important exam review"),
         .init(title: "Code", symbol: "chevron.left.forwardslash.chevron.right", kind: .code, keywords: "code snippet"),
         .init(title: "Block Equation", symbol: "function", kind: .equation, keywords: "math equation tex latex"),
         .init(title: "Divider", symbol: "minus", kind: .divider, keywords: "divider line hr"),

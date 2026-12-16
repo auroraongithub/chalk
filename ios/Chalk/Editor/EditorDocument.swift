@@ -318,6 +318,20 @@ final class EditorDocument {
         changed()
     }
 
+    /// A "Key points" block: a callout in red text (drawn as a red rule with a red title), title line and a first point.
+    func keyPoints(_ id: UUID) {
+        guard let i = index(id) else { return }
+        snapshot()
+        let d = rows[i].depth
+        let text = rows[i].text
+        rows[i] = Row(id: rows[i].id, kind: .callout, depth: d, color: "red", icon: "📌")
+        rows.insert(Row(kind: .text, text: "**Key points**", depth: d + 1), at: i + 1)
+        let point = Row(kind: .bullet, text: text, depth: d + 1)
+        rows.insert(point, at: i + 2)
+        requestFocus(point.id)
+        changed()
+    }
+
     /// Turn a row into another kind (the / menu and "Turn into").
     func turn(_ id: UUID, into kind: Block.Kind, toggle: Bool = false, columns: Int = 0) {
         guard let i = index(id) else { return }

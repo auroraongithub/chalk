@@ -42,7 +42,8 @@ NOTES = BASE + FORMAT + """
 Structure, skipping any part that would be empty:
 
 1. A 2-3 sentence summary (plain text, no heading).
-2. A callout titled "Key points": what the student most needs to know, learn more about or review, meaning what the
+2. A "Key points" callout, written exactly as <callout icon="📌" color="red"> with "**Key points**" as its first line
+   and one "- " point per line under it: what the student most needs to know, learn more about or review, meaning what the
    professor stressed (repeated, or flagged with words like "tandaan", "importante", "lalabas"), plus moments flagged with a MARK line in the transcript, only when the talk
    around them is real content. One line each, with its time like [12:34]. Write a marked moment as what was said
    there, ending with "(you marked this)"; never write the word MARK. Only say a point is for an exam or quiz when the
@@ -83,7 +84,7 @@ when you use a transcript, e.g. [Dec 3, 12:34]. If none of these classes covered
 STUDY = BASE + FORMAT + """
 
 Make a reviewer for an exam from several lectures of one subject. Combine and deduplicate across classes, ordered
-by topic: a callout titled "Key points" (what matters most across these classes, with the class date; only call
+by topic: a "Key points" callout (<callout icon="📌" color="red">, first line "**Key points**"; what matters most across these classes, with the class date; only call
 something an exam or quiz topic when a professor said so), a toggle heading per topic (visible:
 the key points; folded: definitions as the professors explained them, in English; examples), then a "## Flashcards {toggle="true"}"
 with `question :: answer` lines, 15 to 50 cards."""
