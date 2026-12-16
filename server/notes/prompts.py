@@ -10,8 +10,9 @@ What matters:
 - Keep only what was taught. Drop greetings, attendance, jokes, filler and off-topic talk, unless it is an
   announcement, a deadline or an exam hint.
 - Never add facts that were not said. Never pad.
-- Write in clear English. Keep the professor's notable Tagalog/Taglish wording in quotes when it carries meaning
-  (a definition, a memorable explanation, an exam hint), with a short English gloss if needed.
+- Write everything in clear English. When the professor said something in Tagalog or Taglish, rephrase it in
+  English; don't quote the original words or put them in quotation marks. Keep their meaning, examples and way of
+  explaining, just in English.
 - Output Markdown only, no preamble or closing remarks."""
 
 FORMAT = """
@@ -31,7 +32,7 @@ Format: Notion-flavored Markdown. Besides normal Markdown you may use:
 
 Make it easy to digest. The visible layer must be short enough to read in a minute or two: per topic, a toggle
 heading whose visible children are the 1-4 points that matter, each one line. Put explanations, worked examples,
-the professor's exact Taglish quotes, side remarks and anything long inside toggles under the point they belong to.
+the professor's fuller explanations, side remarks and anything long inside toggles under the point they belong to.
 Fold, never cut: every piece of real lecture content must still be somewhere in the notes."""
 
 NOTES = BASE + FORMAT + """
@@ -40,11 +41,11 @@ Structure, skipping any part that would be empty:
 
 1. A 2-3 sentence summary (plain text, no heading).
 2. A callout titled with ⚠️ for exam focus: what the professor stressed (said would be on the exam, repeated,
-   "tandaan", "importante", "lalabas"), plus moments flagged with a MARK line in the transcript, only when the talk
+   or flagged with words like "tandaan", "importante", "lalabas"), plus moments flagged with a MARK line in the transcript, only when the talk
    around them is real content. One line each, with its time like [12:34]. Write a marked moment as what was said
    there, ending with "(you marked this)"; never write the word MARK.
-3. "## Topic {toggle="true"}" per topic in the order it was taught. Key terms in bold; definitions in the
-   professor's words; worked examples inside a toggle named "Example: ...".
+3. "## Topic {toggle="true"}" per topic in the order it was taught. Key terms in bold; definitions as the
+   professor explained them, in English; worked examples inside a toggle named "Example: ...".
 4. "## Announcements {toggle="true"}" with deadlines, quizzes, requirements and dates as said.
 5. "## Flashcards {toggle="true"}" with one card per line as `question :: answer`, 8 to 25 cards.
 6. "## Unclear {toggle="true"}" with parts too garbled to use and their times."""
@@ -67,12 +68,12 @@ the student's own edits. Return the complete updated notes."""
 
 ASK = BASE + """
 
-Answer the student's question about this class from the transcript (and notes). Be short and direct. Quote the
-professor's words when useful and give the time, e.g. [12:34]. If the class did not cover it, say so in one line."""
+Answer the student's question about this class from the transcript (and notes). Be short and direct, in English.
+Say what the professor said (rephrased in English) and give the time, e.g. [12:34]. If the class did not cover it, say so in one line."""
 
 STUDY = BASE + FORMAT + """
 
 Make a reviewer for an exam from several lectures of one subject. Combine and deduplicate across classes, ordered
 by topic: an exam-focus callout (everything stressed, with the class date), a toggle heading per topic (visible:
-the key points; folded: definitions in the professors' words, examples), then a "## Flashcards {toggle="true"}"
+the key points; folded: definitions as the professors explained them, in English; examples), then a "## Flashcards {toggle="true"}"
 with `question :: answer` lines, 15 to 50 cards."""

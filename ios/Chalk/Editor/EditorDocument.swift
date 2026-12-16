@@ -34,6 +34,8 @@ final class EditorDocument {
     var baseDir: URL?
     /// The image showing its resize handle.
     var selectedImage: UUID?
+    /// Cards being practised from a Flashcards section (shown as a sheet by the editor).
+    var practicing: [Flashcard]?
     /// The row being dragged to a new place.
     var dragging: UUID?
     private var token = 0
@@ -108,6 +110,13 @@ final class EditorDocument {
     }
 
     func index(_ id: UUID) -> Int? { rows.firstIndex { $0.id == id } }
+
+    /// `question :: answer` lines inside a section called Flashcards (a heading or toggle).
+    func flashcards(under id: UUID) -> [Flashcard] {
+        guard let i = index(id), [.h1, .h2, .h3, .h4, .toggle].contains(rows[i].kind),
+              rows[i].text.lowercased().contains("flashcard") else { return [] }
+        return rows[(i + 1)..<end(of: i)].compactMap { Flashcard(line: $0.text) }
+    }
 
     /// Index after the row and all its children.
     func end(of i: Int) -> Int {
@@ -556,5 +565,17 @@ final class EditorDocument {
             return true
         }
         return false
+    }
+}
+
+struct Flashcard: Hashable {
+    var question: String
+    var answer: String
+
+    init?(line: String) {
+        guard let r = line.range(of: "::") else { return nil }
+        question = line[..<r.lowerBound].trimmingCharacters(in: .whitespaces)
+        answer = line[r.upperBound...].trimmingCharacters(in: .whitespaces)
+        if question.isEmpty || answer.isEmpty { return nil }
     }
 }

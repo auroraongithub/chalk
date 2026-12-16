@@ -165,6 +165,7 @@ enum Demo {
     <summary>Flashcards</summary>
     	- What does 1NF require? :: Atomic values and no repeating groups
     	- What is a partial dependency? :: A non-key column that depends on only part of a composite key
+    	- What does 2NF add to 1NF? :: No partial dependencies: every non-key column depends on the whole key
     </details>
     """
 

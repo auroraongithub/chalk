@@ -240,6 +240,9 @@ struct LectureView: View {
         }
         d.onChange = { [id] md in NotesSync.shared.saveEdited(id, md) }
         doc = d
+        if Demo.screen.hasPrefix("flashcards"), let h = d.rows.first(where: { $0.text == "Flashcards" }) {
+            d.practicing = d.flashcards(under: h.id)
+        }
         if Demo.screen == "notes-image" { d.selectedImage = d.rows.first { $0.kind == .image }?.id }
         if Demo.screen == "lecture-notes-edit", let r = d.rows.first(where: { $0.kind == .text && !$0.text.isEmpty }) {
             d.requestFocus(r.id)

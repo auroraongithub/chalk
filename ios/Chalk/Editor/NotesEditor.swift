@@ -58,6 +58,9 @@ struct NotesEditor: View {
             BlockMenu(doc: doc, id: s.id) { menuFor = nil }
                 .presentationDetents([.medium, .large])
         }
+        .sheet(isPresented: Binding(get: { doc.practicing != nil }, set: { if !$0 { doc.practicing = nil } })) {
+            FlashcardsView(cards: doc.practicing ?? [], showAnswer: Demo.screen == "flashcards-answer")
+        }
     }
 
     private func tapEnd() {
@@ -163,6 +166,13 @@ struct BlockRow: View {
         HStack(alignment: .firstTextBaseline, spacing: hangs ? 0 : 6) {
             leading
             content
+            if !cards.isEmpty {
+                Button("Practice", systemImage: "rectangle.on.rectangle.angled") { doc.practicing = cards }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
+                    .fixedSize()
+            }
         }
         // a highlighted line gets room around its text; the colour spills into the margin so the text stays aligned
         .padding(.vertical, highlighted ? 4 : 0)
@@ -180,6 +190,8 @@ struct BlockRow: View {
             }
         }
     }
+
+    private var cards: [Flashcard] { row.text.lowercased().contains("flashcard") ? doc.flashcards(under: row.id) : [] }
 
     /// Lines inside a callout sit level with the box's edge, not one step in.
     private var indent: Int { max(0, row.depth - (doc.calloutColor(row.id) != nil ? 1 : 0)) }

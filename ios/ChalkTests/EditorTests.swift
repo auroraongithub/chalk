@@ -295,4 +295,20 @@ final class EditorFixTests: XCTestCase {
         XCTAssertEqual(blocks.first?.children[1].children.count, 2)
         XCTAssertEqual(blocks.last?.text, "After.")
     }
+
+    func testFlashcardsFromSection() {
+        let d = EditorDocument(markdown: """
+        ## Flashcards {toggle="true"}
+        \t- What does 1NF require? :: **Atomic** values
+        \t- Not a card
+        \t- Partial dependency? :: Depends on part of the key
+        ## Other
+        - Outside? :: not counted
+        """)
+        let h = d.rows.first { $0.text == "Flashcards" }!
+        let cards = d.flashcards(under: h.id)
+        XCTAssertEqual(cards.map(\.question), ["What does 1NF require?", "Partial dependency?"])
+        XCTAssertEqual(cards.first?.answer, "**Atomic** values")
+        XCTAssertTrue(d.flashcards(under: d.rows.first { $0.text == "Other" }!.id).isEmpty)
+    }
 }

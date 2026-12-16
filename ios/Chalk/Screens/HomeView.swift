@@ -140,7 +140,7 @@ struct HomeView: View {
         case "live": showLive = true
         case "settings", "dev": showSettings = true
         case "subject", "subject-select", "study", "study-guide": if let db { path = [.subject(db.persistentModelID.storeID)] }
-        case "lecture", "lecture-edit", "lecture-notes", "lecture-notes-edit", "lecture-change", "ask", "notes-image": path = [.lecture("demo-main")]
+        case "lecture", "lecture-edit", "lecture-notes", "lecture-notes-edit", "lecture-change", "ask", "notes-image", "flashcards", "flashcards-answer": path = [.lecture("demo-main")]
         case "lecture-transcribing": path = [.lecture("demo-busy")]
         case "search": search = "partial"
         default: break

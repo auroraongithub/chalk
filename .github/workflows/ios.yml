@@ -106,6 +106,8 @@ jobs:
           shot 11b-lecture-notes -screen lecture-notes
           shot 11c-lecture-notes-edit -screen lecture-notes-edit
           shot 11c2-notes-image -screen notes-image
+          shot 11c3-flashcards -screen flashcards
+          shot 11c4-flashcards-answer -screen flashcards-answer
           shot 11d-change-notes -screen lecture-change
           shot 11e-ask -screen ask
           shot 12-subject -screen subject
