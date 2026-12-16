@@ -252,6 +252,7 @@ struct WordListView: View {
     @Bindable var subject: Subject
     @Environment(\.modelContext) private var ctx
     @State private var new = ""
+    @State private var help = false
 
     var body: some View {
         List {
@@ -263,8 +264,6 @@ struct WordListView: View {
                         .labelStyle(.iconOnly)
                         .disabled(new.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-            } header: {
-                Text("Spelled right in transcripts").textCase(nil)
             }
             Section {
                 ForEach(subject.words, id: \.self) { Text($0) }
@@ -274,6 +273,18 @@ struct WordListView: View {
         .listStyle(.plain)
         .page()
         .navigationTitle("Word List")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("What's this?", systemImage: "questionmark.circle") { help = true }
+                    .popover(isPresented: $help) {
+                        Text("Names and terms from this subject, like your professor's name or technical words. Transcripts spell them the way you write them here.")
+                            .font(.subheadline)
+                            .frame(width: 260)
+                            .padding()
+                            .presentationCompactAdaptation(.popover)
+                    }
+            }
+        }
     }
 
     private func add() {
