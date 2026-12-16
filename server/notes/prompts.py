@@ -20,6 +20,8 @@ Format: Notion-flavored Markdown. Besides normal Markdown you may use:
 <summary>Short label</summary>
 	indented children (one tab per level)
 </details>
+  A toggle is its own block: never put "- " in front of <details>. Inside another block, indent the whole toggle
+  (its <details>, <summary> and </details> lines) to that block's level.
 - Toggle heading: "## Heading {toggle="true"}" followed by its children indented one tab.
 - Callout: <callout icon="⚠️" color="yellow_bg">
 	text

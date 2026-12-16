@@ -71,8 +71,11 @@ enum NotionMD {
             if ind < level { break }
             if ind > level, !out.isEmpty {
                 // deeper lines belong to the block before
+                let before = i
                 let kids = parseBlocks(lines, &i, level: level + 1)
                 out[out.count - 1].children += kids
+                // a stray closing tag stops the deeper parse without moving on: skip it, or this never ends
+                if i == before { i += 1 }
                 continue
             }
             let line = strip(raw, level).trimmingCharacters(in: .whitespaces)
@@ -190,7 +193,12 @@ enum NotionMD {
             b.checked = m.1 != " "
             return b
         }
-        if let m = line.firstMatch(of: /^[-*+] (.*)$/) { return make(.bullet, String(m.1)) }
+        if let m = line.firstMatch(of: /^[-*+] (.*)$/) {
+            // "- <details>": a toggle written inside a list item; read it as the toggle
+            let rest = String(m.1)
+            if rest.hasPrefix("<details") || rest.hasPrefix("<callout") { return parseOne(rest, lines, &i, level: level) }
+            return make(.bullet, rest)
+        }
         if line == "-" || line == "*" { return make(.bullet, "") }
         if let m = line.firstMatch(of: /^\d+[.)] (.*)$/) { return make(.numbered, String(m.1)) }
         if line.hasPrefix("> ") || line == ">" { return make(.quote, String(line.dropFirst(min(2, line.count)))) }

@@ -266,4 +266,33 @@ final class EditorFixTests: XCTestCase {
         d.undo()
         XCTAssertEqual(d.markdown, "hello\n")
     }
+
+    // notes from a real class: toggles inside list items under a toggle heading used to hang the parser
+    func testToggleInsideListItemDoesNotHang() {
+        let md = """
+        ## What a critique is {toggle="true"}
+        \t- A **critique** is a genre of academic writing.
+        \t- <details>
+        \t<summary>The two things you must do</summary>
+        \t\t- First, a brief summary.
+        \t\t- Second, your evaluation.
+        \t</details>
+        \t- <details>
+        \t<summary>What can be critiqued</summary>
+        \t\t- Novels, films, shows.
+        \t</details>
+
+        ## Criticizing {toggle="true"}
+        \t- Judging someone or something.
+        \t</details>
+        \t</callout>
+        After.
+        """
+        let blocks = NotionMD.parse(md)
+        XCTAssertEqual(blocks.first?.children.count, 3)
+        XCTAssertEqual(blocks.first?.children[1].kind, .toggle)
+        XCTAssertEqual(blocks.first?.children[1].text, "The two things you must do")
+        XCTAssertEqual(blocks.first?.children[1].children.count, 2)
+        XCTAssertEqual(blocks.last?.text, "After.")
+    }
 }
