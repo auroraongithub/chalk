@@ -79,12 +79,6 @@ struct HomeView: View {
             .toolbar {
                 ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
                 ToolbarItem(placement: .topBarTrailing) {
-                  HStack(spacing: 0) {
-                    NavigationLink { FlaggedView(lectures: lectures) } label: {
-                        Image(systemName: "flag")
-                    }
-                    .accessibilityLabel("Flagged")
-                    .frame(width: 38)
                     Menu {
                         Button("New school year", systemImage: "calendar.badge.plus") { newYear = true }
                         Button("Settings", systemImage: "gearshape") { showSettings = true }
@@ -94,8 +88,6 @@ struct HomeView: View {
                         showSettings = true
                     }
                     .accessibilityLabel("Settings")
-                    .frame(width: 38)
-                  }
                 }
                 DefaultToolbarItem(kind: .search, placement: .bottomBar)
                 ToolbarSpacer(.flexible, placement: .bottomBar)
@@ -238,43 +230,6 @@ struct LectureRow: View {
             }
             Text(lecture.duration.short).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
         }
-    }
-}
-
-/// Every moment flagged during class, newest class first, with what was being said then.
-struct FlaggedView: View {
-    let lectures: [Lecture]
-
-    var body: some View {
-        let flagged = lectures.filter { !$0.marks.isEmpty }
-        List {
-            ForEach(flagged) { l in
-                let lines = LectureFiles(id: l.id).loadPieces().flatMap(\.lines)
-                Section {
-                    ForEach(l.marks.sorted(), id: \.self) { t in
-                        NavigationLink(value: Route.lecture(l.id)) {
-                            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                Text(t.clock).font(.subheadline.monospacedDigit()).foregroundStyle(.red)
-                                Text(lines.last { $0.t <= t + 1 }?.text ?? "Flagged")
-                                    .lineLimit(2)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("\(l.subject?.name ?? "Class") · \(l.displayTitle)").textCase(nil)
-                }
-            }
-        }
-        .listStyle(.plain)
-        .page()
-        .overlay {
-            if flagged.isEmpty {
-                ContentUnavailableView("No Flags", systemImage: "flag",
-                                       description: Text("Flag a moment while recording to find it here."))
-            }
-        }
-        .navigationTitle("Flagged")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
