@@ -20,7 +20,7 @@ enum AudioJoin {
     static func appendSync(_ more: URL, to main: URL) {
         let fm = FileManager.default
         guard fm.fileExists(atPath: more.path) else { return }
-        guard fm.fileExists(atPath: main.path), Recovery.playable(main) else {
+        guard fm.fileExists(atPath: main.path), duration(main) > 0 else {
             try? fm.removeItem(at: main)
             try? fm.moveItem(at: more, to: main)
             return
