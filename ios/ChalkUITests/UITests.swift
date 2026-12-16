@@ -92,12 +92,13 @@ final class SettingsUITests: XCTestCase {
         // Theme is a pop-up menu: tap its row, pick Dark, then set it back
         let theme = app.staticTexts["Theme"]
         XCTAssertTrue(theme.waitForExistence(timeout: 15))
-        theme.tap()
+        // the label itself isn't hittable inside the menu row: tap where it is
+        theme.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let dark = app.buttons["Dark"]
         XCTAssertTrue(dark.waitForExistence(timeout: 5))
         dark.tap()
         XCTAssertTrue(theme.waitForExistence(timeout: 5))
-        theme.tap()
+        theme.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         app.buttons["Automatic"].tap()
     }
 }
