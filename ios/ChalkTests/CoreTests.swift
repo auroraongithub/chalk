@@ -77,4 +77,11 @@ final class TranscriptTests: XCTestCase {
         XCTAssertFalse(WhisperEngine.junk("Thank you for the question, so ang sagot is"))
         XCTAssertEqual(WhisperEngine.clean("<|startoftranscript|> hello <|en|>"), "hello")
     }
+
+    func testLoudOnlyWithSpeechLevelAudio() {
+        XCTAssertFalse(WhisperEngine.loud([Float](repeating: 0.001, count: 16000 * 30)))
+        var s = [Float](repeating: 0, count: 16000 * 30)
+        for i in 100_000..<104_000 { s[i] = sin(Float(i) * 0.1) * 0.2 }
+        XCTAssertTrue(WhisperEngine.loud(s))
+    }
 }

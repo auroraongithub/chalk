@@ -40,6 +40,17 @@ actor WhisperEngine {
             let ids = tok.encode(text: " " + prompt).filter { $0 < tok.specialTokens.specialTokenBegin }
             opts.promptTokens = Array(ids.suffix(200))
         }
+        var out = try await decode(kit, samples, opts)
+        // WhisperKit now and then returns nothing for a piece that clearly has speech (seen once in 4 CI runs);
+        // try once more, a little less strict, before calling it silent.
+        if out.isEmpty && Self.loud(samples) {
+            opts.temperature = 0.2
+            out = try await decode(kit, samples, opts)
+        }
+        return out
+    }
+
+    private func decode(_ kit: WhisperKit, _ samples: [Float], _ opts: DecodingOptions) async throws -> [Segment] {
         let results = try await kit.transcribe(audioArray: samples, decodeOptions: opts)
         var out: [Segment] = []
         for r in results {
@@ -52,6 +63,19 @@ actor WhisperEngine {
             }
         }
         return out
+    }
+
+    /// Speech-level audio somewhere in the piece (RMS over 0.01 in any half second).
+    static func loud(_ samples: [Float]) -> Bool {
+        let w = 8000
+        var i = 0
+        while i < samples.count {
+            let part = samples[i..<min(i + w, samples.count)]
+            let rms = (part.reduce(0) { $0 + $1 * $1 } / Float(max(part.count, 1))).squareRoot()
+            if rms > 0.01 { return true }
+            i += w
+        }
+        return false
     }
 
     static var usePrompt: Bool { UserDefaults.standard.bool(forKey: "use-prompt") }
