@@ -81,6 +81,7 @@ final class AppRouter {
 
 struct RootView: View {
     @AppStorage("onboarded") private var onboarded = false
+    @AppStorage("appearance") private var appearance = Appearance.system
     @State private var router = AppRouter.shared
 
     var body: some View {
@@ -90,6 +91,27 @@ struct RootView: View {
             } else {
                 OnboardingView { onboarded = true }
             }
+        }
+        .preferredColorScheme(appearance.scheme)
+    }
+}
+
+/// Light, Dark, or follow the iPhone (Settings > Appearance).
+enum Appearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .system: "Automatic"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
         }
     }
 }

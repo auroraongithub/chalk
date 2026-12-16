@@ -67,6 +67,33 @@ final class ImageUITests: XCTestCase {
     }
 }
 
+/// Set Up Notes in Settings opens its screen and it stays open.
+final class SettingsUITests: XCTestCase {
+    func testSetUpNotesStaysOpen() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-screen", "settings"]
+        app.launch()
+        let setUp = app.buttons["Set Up Notes"]
+        guard setUp.waitForExistence(timeout: 15) else { throw XCTSkip("notes already linked in this demo") }
+        setUp.tap()
+        let scan = app.buttons["Scan Code"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 5))
+        sleep(3)
+        XCTAssertTrue(scan.exists, "the setup screen closed by itself")
+    }
+
+    func testAppearanceSwitch() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-screen", "settings"]
+        app.launch()
+        let dark = app.buttons["Dark"]
+        XCTAssertTrue(dark.waitForExistence(timeout: 15))
+        dark.tap()
+        XCTAssertTrue(dark.isSelected)
+        app.buttons["Automatic"].tap()
+    }
+}
+
 /// The app itself syncing with a notes server (started by CI with a fake notes writer).
 final class NotesSyncUITests: XCTestCase {
     func testNotesArriveFromTheServer() throws {

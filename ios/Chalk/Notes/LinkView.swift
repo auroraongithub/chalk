@@ -134,8 +134,8 @@ struct QRScanner: UIViewControllerRepresentable {
 
 /// The Notes section of Settings.
 struct NotesSettingsSection: View {
-    @State private var linked = NotesLink.isLinked
-    @State private var showLink = false
+    @Binding var linked: Bool
+    @Binding var showLink: Bool
     @State private var confirmUnlink = false
 
     var body: some View {
@@ -150,14 +150,6 @@ struct NotesSettingsSection: View {
             Text("Notes")
         } footer: {
             Text(linked ? "Notes are written on this computer after each class." : "Get study notes from each transcript.")
-        }
-        .sheet(isPresented: $showLink) {
-            NavigationStack {
-                LinkView { showLink = false; linked = NotesLink.isLinked }
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { showLink = false } }
-                    }
-            }
         }
         .confirmationDialog("Unlink this computer?", isPresented: $confirmUnlink, titleVisibility: .visible) {
             Button("Unlink", role: .destructive) { NotesLink.unlink(); linked = false }

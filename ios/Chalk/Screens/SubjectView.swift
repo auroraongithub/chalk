@@ -30,6 +30,16 @@ struct SubjectView: View {
                         ForEach(term.sortedLectures) { l in
                             NavigationLink(value: Route.lecture(l.id)) { LectureRow(lecture: l) }
                                 .tag(l.id)
+                                .swipeActions {
+                                    if RecordingSession.shared.lecture?.id != l.id {
+                                        // no destructive role: that would take the row away before the question is answered
+                                        Button("Delete", systemImage: "trash") {
+                                            selection = [l.id]
+                                            confirmDelete = true
+                                        }
+                                        .tint(.red)
+                                    }
+                                }
                         }
                         if term.lectures.isEmpty {
                             Text("No classes").foregroundStyle(.secondary)
@@ -129,7 +139,7 @@ struct SubjectView: View {
                     editMode = .inactive
                 }
             }
-            .confirmationDialog("Delete \(selection.count) classes?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            .confirmationDialog(selection.count == 1 ? "Delete this class?" : "Delete \(selection.count) classes?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
                     for l in s.lectures where selection.contains(l.id) && RecordingSession.shared.lecture?.id != l.id {
                         LectureFiles(id: l.id).delete()
@@ -139,6 +149,9 @@ struct SubjectView: View {
                     selection = []
                     editMode = .inactive
                 }
+                Button("Cancel", role: .cancel) { if !editMode.isEditing { selection = [] } }
+            } message: {
+                Text("The recording, transcript and notes are removed from this iPhone.")
             }
             .sheet(isPresented: $studying) {
                 StudySheet(subject: s, preselected: editMode.isEditing ? Array(selection) : []) { g in

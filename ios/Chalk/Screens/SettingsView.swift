@@ -10,6 +10,9 @@ struct SettingsView: View {
     @State private var dev = Tuning.devMode
     @State private var confirmAudio = false
     @State private var path: [String] = []
+    @State private var showLink = false
+    @State private var linked = NotesLink.isLinked
+    @AppStorage("appearance") private var appearance = Appearance.system
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -23,7 +26,15 @@ struct SettingsView: View {
                     Text("Transcripts are made on this iPhone and work offline.")
                 }
 
-                NotesSettingsSection()
+                Section("Appearance") {
+                    Picker("Appearance", selection: $appearance) {
+                        ForEach(Appearance.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+
+                NotesSettingsSection(linked: $linked, showLink: $showLink)
 
                 Section("Storage") {
                     LabeledContent("Recordings", value: ByteCountFormatter.string(fromByteCount: audioBytes, countStyle: .file))
@@ -42,6 +53,15 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: String.self) { _ in DevView() }
+            // on the Form, not inside a section: a sheet on a list row closes itself when the list redraws
+            .sheet(isPresented: $showLink) {
+                NavigationStack {
+                    LinkView { showLink = false; linked = NotesLink.isLinked }
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { showLink = false } }
+                        }
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", systemImage: "checkmark") { dismiss() }
