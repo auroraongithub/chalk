@@ -192,6 +192,7 @@ final class NotesSync {
         case "ready":
             if let md = o["notes"] as? String, !md.isEmpty, !s.dirty, md != files.notes {
                 files.notes = md
+                MarkdownExport.shared.changed(id)
             }
             s.phase = .ready
             s.error = note.contains("failed") ? Self.friendly(note) : nil
@@ -236,6 +237,7 @@ final class NotesSync {
     func saveEdited(_ id: String, _ md: String) {
         let files = LectureFiles(id: id)
         files.notes = md
+        MarkdownExport.shared.changed(id)
         var s = files.loadSync()
         s.dirty = true
         files.saveSync(s)

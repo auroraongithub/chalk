@@ -17,6 +17,7 @@ struct ChalkApp: App {
         TranscriptionService.shared.context = ctx
         RecordingSession.shared.context = ctx
         NotesSync.shared.context = ctx
+        MarkdownExport.shared.context = ctx
         if Demo.e2e {
             try? FileManager.default.removeItem(at: LectureFiles.root)
             NotesLink.urls = [Demo.arg("-server") ?? "http://127.0.0.1:8795"]

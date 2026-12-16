@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import SwiftData
 import SwiftUI
 
@@ -16,6 +17,8 @@ struct SettingsView: View {
     @State private var showLink = false
     @State private var linked = NotesLink.isLinked
     @AppStorage("appearance") private var appearance = Appearance.system
+    @State private var export = MarkdownExport.shared
+    @State private var pickFolder = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -48,6 +51,32 @@ struct SettingsView: View {
                 }
 
                 NotesSettingsSection(linked: $linked, showLink: $showLink)
+
+                Section {
+                    Button {
+                        pickFolder = true
+                    } label: {
+                        LabeledContent {
+                            Text(export.folderName ?? "Off")
+                        } label: {
+                            Label("Markdown Folder", systemImage: "folder")
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                    if export.isOn {
+                        Button("Stop Exporting", systemImage: "folder.badge.minus", role: .destructive) { export.stop() }
+                    }
+                    if let e = export.lastError {
+                        Text(e).font(.footnote).foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("Export")
+                } footer: {
+                    Text("Notes are saved there as Markdown, by subject, and kept up to date. Pick your Obsidian vault to see them in Obsidian.")
+                }
+                .fileImporter(isPresented: $pickFolder, allowedContentTypes: [.folder]) { r in
+                    if case .success(let u) = r { export.choose(u) }
+                }
 
                 Section("Appearance") {
                     Picker(selection: $appearance) {
