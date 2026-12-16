@@ -170,8 +170,8 @@ struct BlockRow: View {
         .padding(.top, topPad)
         .padding(.vertical, row.kind == .callout ? 0 : 1)
         .background(background)
-        // keep the highlight off a callout or another highlight right above it
-        .padding(.top, highlighted ? 6 : 0)
+        // a callout's box reaches 8 pt below its last line; keep a clear gap past that
+        .padding(.top, highlighted ? 14 : 0)
         .overlay(alignment: .trailing) { if showsHandle { DragHandle(id: row.id, doc: doc) } }
         .contextMenu { if !readOnly { BlockActions(doc: doc, id: row.id, more: { menuFor = row.id }) } }
     }
@@ -330,10 +330,11 @@ struct BlockRow: View {
                 // close the 2 pt gap between rows, so the box reads as one piece
                 .padding(.bottom, r > 0 ? -8 : -2)
         } else if highlighted, let c = row.color {
-            RoundedRectangle(cornerRadius: 6).fill(bgColor(c))
+            // same edges and corners as a callout, so the two line up
+            RoundedRectangle(cornerRadius: 8).fill(bgColor(c))
                 .padding(.leading, CGFloat(row.depth) * 22)
                 .padding(.top, topPad)
-                .padding(.horizontal, -8)
+                .padding(.horizontal, -10)
         }
     }
 
