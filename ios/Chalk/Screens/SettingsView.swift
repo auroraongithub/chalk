@@ -243,6 +243,8 @@ struct DevView: View {
     @State private var stop = Tuning.silenceStopMinutes
     @State private var dev = Tuning.devMode
     @State private var groqOn = GroqEngine.enabled
+    @State private var hasSamples = false
+    @Environment(\.modelContext) private var ctx
 
     var body: some View {
         Form {
@@ -283,6 +285,20 @@ struct DevView: View {
                 if let e = service.error { Text(e).foregroundStyle(.red) }
             }
             Section {
+                Button(hasSamples ? "Make Sample Classes Again" : "Add Sample Classes") {
+                    SampleData.add(ctx)
+                    hasSamples = true
+                }
+                if hasSamples {
+                    Button("Remove Sample Classes", role: .destructive) {
+                        SampleData.remove(ctx)
+                        hasSamples = false
+                    }
+                }
+            } footer: {
+                Text("A separate school year of made-up classes with transcripts, notes and flashcards. Your own classes aren't touched.")
+            }
+            Section {
                 Button("Show Onboarding") { UserDefaults.standard.set(false, forKey: "onboarded") }
                 NavigationLink("Log") { LogView() }
                 Toggle("Developer mode", isOn: $dev)
@@ -290,6 +306,7 @@ struct DevView: View {
         }
         .navigationTitle("Developer")
         .task { await models.loadAvailable() }
+        .onAppear { hasSamples = SampleData.exists(ctx) }
         .onChange(of: minPiece) { Tuning.minPiece = minPiece }
         .onChange(of: maxPiece) { Tuning.maxPiece = maxPiece }
         .onChange(of: language) { Tuning.language = language.isEmpty ? nil : language }

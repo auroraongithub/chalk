@@ -50,6 +50,8 @@ struct HomeView: View {
             }
             .listStyle(.sidebar)
             .page()
+            // room for the tab bar and record button over the end of the list
+            .contentMargins(.bottom, 100, for: .scrollContent)
             .navigationTitle("Classes")
             .toolbarTitleDisplayMode(.inline)
             .navigationDestination(for: Route.self) { r in

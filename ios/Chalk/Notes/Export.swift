@@ -39,7 +39,7 @@ final class MarkdownExport {
 
     /// Notes of a class changed: write its file a moment later (edits come in bursts).
     func changed(_ id: String) {
-        guard isOn else { return }
+        guard isOn, !id.hasPrefix("sample-") else { return }
         pending[id]?.cancel()
         pending[id] = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))

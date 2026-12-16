@@ -65,7 +65,7 @@ final class NotesSync {
 
     /// Push whatever is new for a class. Safe to call often.
     func kick(_ id: String) {
-        guard NotesLink.isLinked, !Demo.isOn, !LectureFiles.isGone(id) else { return }
+        guard NotesLink.isLinked, !Demo.isOn, !LectureFiles.isGone(id), !id.hasPrefix("sample-") else { return }
         if busy.contains(id) { again.insert(id); return }
         busy.insert(id)
         Task {
@@ -181,7 +181,7 @@ final class NotesSync {
 
     /// Checks one class on the computer; brings notes back when they're ready.
     func poll(_ id: String) async {
-        guard let api = NotesAPI.current, !LectureFiles.isGone(id) else { return }
+        guard let api = NotesAPI.current, !LectureFiles.isGone(id), !id.hasPrefix("sample-") else { return }
         let files = LectureFiles(id: id)
         guard let o = try? await api.json("GET", "s/\(id)?notes=1"), let m = o["meta"] as? [String: Any] else { return }
         var s = files.loadSync()
