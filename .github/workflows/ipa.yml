@@ -2,6 +2,8 @@
 name: ipa
 
 on:
+  push:
+    paths: ["ios/**", ".github/workflows/ipa.yml"]
   workflow_dispatch:
 
 concurrency:
