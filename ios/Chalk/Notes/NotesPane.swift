@@ -209,8 +209,10 @@ struct AskView: View {
                         }
                         if let error { Text(error).foregroundStyle(.red) }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay {
                     if current.turns.isEmpty {
                         VStack(spacing: 10) {
@@ -222,8 +224,7 @@ struct AskView: View {
                             Text(title).font(.subheadline).foregroundStyle(.secondary)
                         }
                         .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 320)
+                        .frame(width: 300)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .allowsHitTesting(false)
                     }
