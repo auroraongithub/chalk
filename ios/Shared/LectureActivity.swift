@@ -9,6 +9,8 @@ struct LectureActivityAttributes: ActivityAttributes {
         var lastLine: String
         var marks: Int
         var paused: Bool
+        /// Recent loudness, 0...1, oldest first.
+        var bars: [Double] = []
     }
 
     var subject: String

@@ -26,6 +26,11 @@ final class RecordingSession {
     private var levelAvg: Float = 0
     private var floor: Float = 0.003
     private var lastLevelUI: Date = .distantPast
+    /// The last 16 loudness bars shown on the Lock Screen, one per 2 s, sent every few seconds.
+    private var activityBars: [Double] = []
+    private var barPeak: Float = 0
+    private var lastBar: Date = .distantPast
+    private var lastActivityUpdate: Date = .distantPast
 
     private(set) var demoMode = false
     /// Recording more of a class that was already ended (its audio goes to audio-more.m4a until End).
@@ -145,6 +150,14 @@ final class RecordingSession {
             level = min(1, rms * 8)
             lastLevelUI = .now
         }
+        barPeak = max(barPeak, rms)
+        if Date().timeIntervalSince(lastBar) > 2 {
+            activityBars.append(Double(min(1, barPeak * 8)))
+            if activityBars.count > 16 { activityBars.removeFirst(activityBars.count - 16) }
+            barPeak = 0
+            lastBar = .now
+            if Date().timeIntervalSince(lastActivityUpdate) > 6 { updateActivity() }
+        }
     }
 
     func mark() {
@@ -209,14 +222,16 @@ final class RecordingSession {
     private func startActivity(_ l: Lecture) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let attrs = LectureActivityAttributes(subject: l.subject?.name ?? "Class")
-        let state = LectureActivityAttributes.ContentState(started: started, lastLine: "", marks: 0, paused: false)
+        let state = LectureActivityAttributes.ContentState(started: started, lastLine: "", marks: 0, paused: false, bars: [])
         activity = try? Activity.request(attributes: attrs, content: .init(state: state, staleDate: nil))
     }
 
     private func updateActivity() {
         guard let activity, let l = lecture else { return }
+        lastActivityUpdate = .now
         let state = LectureActivityAttributes.ContentState(started: started, lastLine: lines.last?.text ?? "",
-                                                           marks: l.marks.count, paused: interrupted)
+                                                           marks: l.marks.count, paused: interrupted,
+                                                           bars: activityBars)
         Task { await activity.update(.init(state: state, staleDate: nil)) }
     }
 
