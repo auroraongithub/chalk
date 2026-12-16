@@ -26,6 +26,10 @@ struct BlockTextView: UIViewRepresentable {
         v.autocorrectionType = row.kind == .code || row.kind == .equation ? .no : .default
         v.smartQuotesType = row.kind == .code ? .no : .default
         context.coordinator.view = v
+        // a tap on a time like [12:34] plays the recording from there instead of placing the cursor
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tappedTime(_:)))
+        tap.delegate = context.coordinator
+        v.addGestureRecognizer(tap)
         context.coordinator.apply(row.text, to: v, force: true)
         return v
     }
@@ -53,7 +57,7 @@ struct BlockTextView: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, UITextViewDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
         var parent: BlockTextView
         weak var view: RowTextView?
         var source = ""
@@ -73,10 +77,35 @@ struct BlockTextView: UIViewRepresentable {
             let a = NSMutableAttributedString(attributedString: parent.row.kind == .code || parent.row.kind == .equation
                 ? NSAttributedString(string: md) : InlineMD.parse(md))
             InlineMD.style(a, font: parent.font, color: parent.color)
+            if parent.row.kind != .code && parent.row.kind != .equation { NoteTimes.mark(a) }
             v.attributedText = a
             v.typingAttributes = [.font: parent.font, .foregroundColor: parent.color]
             if v.isFirstResponder { v.selectedRange = NSRange(location: min(sel.location, a.length), length: 0) }
             (v as? RowTextView)?.updatePlaceholder()
+        }
+
+        private func time(at g: UIGestureRecognizer) -> Double? {
+            guard NoteTimes.shared.seek != nil, let v = view, let a = v.attributedText, a.length > 0 else { return nil }
+            let p = g.location(in: v)
+            guard let pos = v.closestPosition(to: p) else { return nil }
+            let i = v.offset(from: v.beginningOfDocument, to: pos)
+            for j in [i, i - 1] where j >= 0 && j < a.length {
+                if let t = a.attribute(.chalkTime, at: j, effectiveRange: nil) as? Double {
+                    // closestPosition snaps to the nearest gap: make sure the finger is really on the time
+                    if let r = v.position(from: v.beginningOfDocument, offset: j),
+                       let e = v.position(from: r, offset: 1), let range = v.textRange(from: r, to: e),
+                       v.firstRect(for: range).insetBy(dx: -12, dy: -8).contains(p) {
+                        return t
+                    }
+                }
+            }
+            return nil
+        }
+
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { time(at: g) != nil }
+
+        @objc func tappedTime(_ g: UITapGestureRecognizer) {
+            if let t = time(at: g) { NoteTimes.shared.seek?(t) }
         }
 
         private func current(_ v: UITextView) -> String {
@@ -298,5 +327,32 @@ final class FormatState {
     func toggle(_ k: NSAttributedString.Key) {
         coordinator?.toggle(k)
         refresh()
+    }
+}
+
+
+extension NSAttributedString.Key {
+    /// Seconds into the recording, on a time like [12:34] in the notes.
+    static let chalkTime = NSAttributedString.Key("chalk.time")
+}
+
+/// Times in the notes ([12:34], [1:02:05]) are tappable when the notes belong to a class with a recording.
+@MainActor
+final class NoteTimes {
+    static let shared = NoteTimes()
+    /// Set by the class page while it's open.
+    var seek: ((Double) -> Void)?
+
+    private static let pattern = try! NSRegularExpression(pattern: #"\[(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\]"#)
+
+    static func mark(_ a: NSMutableAttributedString) {
+        let s = a.string as NSString
+        for m in pattern.matches(in: a.string, range: NSRange(location: 0, length: s.length)) {
+            func n(_ i: Int) -> Double { m.range(at: i).location == NSNotFound ? 0 : Double(s.substring(with: m.range(at: i))) ?? 0 }
+            let t = n(1) * 3600 + n(2) * 60 + n(3)
+            a.addAttribute(.chalkTime, value: t, range: m.range)
+            a.addAttribute(.foregroundColor, value: UIColor.secondaryLabel, range: m.range)
+            a.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue | NSUnderlineStyle.patternDot.rawValue, range: m.range)
+        }
     }
 }

@@ -49,13 +49,19 @@ struct LectureView: View {
         .onAppear {
             reload()
             loadNotes()
+            NoteTimes.shared.seek = { [id] t in
+                player.play(LectureFiles(id: id).audio, at: t)
+            }
             if (doc != nil && !["lecture", "lecture-edit"].contains(Demo.screen)) || Demo.screen == "ask" { tab = .notes }
             if Demo.screen == "ask" { asking = true }
             if Demo.screen == "lecture-change" { changing = true }
         }
         .onChange(of: service.revision[id]) { reload() }
         .onChange(of: sync.revision[id]) { loadNotes() }
-        .onDisappear { player.stop() }
+        .onDisappear {
+            player.stop()
+            NoteTimes.shared.seek = nil
+        }
     }
 
     @ViewBuilder
