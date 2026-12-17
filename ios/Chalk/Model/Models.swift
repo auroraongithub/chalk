@@ -20,6 +20,10 @@ final class Subject {
     var year: SchoolYear?
     /// Names and terms fed to the transcription so they're spelled right.
     var words: [String] = []
+    /// The weekly meetings, encoded `[ClassTime]` (see Timetable). Empty when no schedule is set.
+    var scheduleData: Data = Data()
+    /// A notification at each meeting's start time.
+    var remind: Bool = false
     @Relationship(deleteRule: .cascade, inverse: \Term.subject) var terms: [Term] = []
 
     init(name: String, year: SchoolYear?) {

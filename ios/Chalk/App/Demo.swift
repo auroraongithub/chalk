@@ -49,6 +49,16 @@ enum Demo {
         let phil = Subject(name: "Philosophy of the Human Person", year: y)
         let phys = Subject(name: "Physics 2", year: y)
         [db, phil, phys].forEach(ctx.insert)
+        // a timetable: IT 212 Mon and Thu; on the "start-now" screen it's on right now
+        if screen == "start-now" {
+            let c = Calendar.current.dateComponents([.weekday, .hour, .minute], from: .now)
+            let m = (c.hour ?? 9) * 60 + (c.minute ?? 0)
+            db.schedule = [ClassTime(weekday: c.weekday ?? 2, start: max(m - 20, 0), end: min(m + 70, 23 * 60 + 59))]
+        } else {
+            db.schedule = [ClassTime(weekday: 2, start: 9 * 60 + 30, end: 11 * 60), ClassTime(weekday: 5, start: 13 * 60, end: 14 * 60 + 30)]
+            phys.schedule = [ClassTime(weekday: 3, start: 13 * 60, end: 14 * 60 + 30)]
+        }
+        db.remind = true
         let prelim = Term(name: "Prelim", subject: db)
         prelim.created = .now.addingTimeInterval(-86400 * 40)
         let mid = Term(name: "Midterm", subject: db)

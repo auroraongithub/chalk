@@ -100,6 +100,7 @@ jobs:
           shot 06-home -screen home
           shot 07-search -screen search
           shot 08-start -screen start
+          shot 08b-start-now -screen start-now
           shot 09-live -screen live
           shot 10-lecture -screen lecture
           shot 11-lecture-transcribing -screen lecture-transcribing
@@ -112,6 +113,7 @@ jobs:
           shot 11e-ask -screen ask
           shot 12-subject -screen subject
           shot 13-subject-select -screen subject-select
+          shot 13h-schedule -screen schedule
           shot 13b-study -screen study
           shot 13a-study-hub -screen study-hub
           shot 13c-study-guide -screen study-guide

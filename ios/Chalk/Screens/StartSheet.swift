@@ -29,22 +29,22 @@ struct StartSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Subject") {
-                    ForEach(subjects) { s in
-                        Button {
-                            subjectID = s.persistentModelID
-                            termID = s.latestTerm?.persistentModelID
-                        } label: {
-                            HStack {
-                                Text(s.name).foregroundStyle(.primary)
-                                Spacer()
-                                if s.persistentModelID == subjectID {
-                                    Image(systemName: "checkmark").foregroundStyle(.tint)
-                                }
-                            }
-                        }
+                if let now = nowMatch {
+                    Section("Now") {
+                        row(now.0, detail: "\(now.1.startText) – \(now.1.endText)")
+                    }
+                }
+                Section {
+                    ForEach(subjects.filter { $0.persistentModelID != nowMatch?.0.persistentModelID }) { s in
+                        row(s)
                     }
                     Button("New subject", systemImage: "plus") { addingSubject = true }
+                } header: {
+                    Text("Subject")
+                } footer: {
+                    if nowMatch == nil, let n = Timetable.next(subjects.map { ($0, $0.schedule) }) {
+                        Text(Timetable.nextText(name: n.0.name, at: n.1))
+                    }
                 }
                 if let subject {
                     Section("Term") {
@@ -56,6 +56,15 @@ struct StartSheet: View {
                         .pickerStyle(.inline)
                         .labelsHidden()
                         Button("New term", systemImage: "plus") { addingTerm = true }
+                    }
+                }
+                if let subject, subject.schedule.isEmpty {
+                    Section {
+                        NavigationLink {
+                            ScheduleView(subject: subject)
+                        } label: {
+                            Label("Add Schedule", systemImage: "calendar")
+                        }
                     }
                 }
                 if !models.isReady {
@@ -91,9 +100,30 @@ struct StartSheet: View {
                 Button("Add") { addTerm() }
             }
             .onAppear {
-                if subjectID == nil, let s = preset ?? subjects.first {
+                if subjectID == nil, let s = preset ?? nowMatch?.0 ?? subjects.first {
                     subjectID = s.persistentModelID
                     termID = s.latestTerm?.persistentModelID
+                }
+            }
+        }
+    }
+
+    /// The subject whose class is on right now, from the schedules.
+    private var nowMatch: (Subject, ClassTime)? { Timetable.now(subjects.map { ($0, $0.schedule) }) }
+
+    private func row(_ s: Subject, detail: String? = nil) -> some View {
+        Button {
+            subjectID = s.persistentModelID
+            termID = s.latestTerm?.persistentModelID
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(s.name).foregroundStyle(.primary)
+                    if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                if s.persistentModelID == subjectID {
+                    Image(systemName: "checkmark").foregroundStyle(.tint)
                 }
             }
         }

@@ -61,7 +61,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        if response.actionIdentifier == "stop" {
+        if let key = response.notification.request.content.userInfo["start"] as? String {
+            await MainActor.run { AppRouter.shared.startKey = key }
+        } else if response.actionIdentifier == "stop" {
             await MainActor.run { RecordingSession.shared.end() }
         } else if let id = response.notification.request.content.userInfo["lecture"] as? String {
             await MainActor.run { AppRouter.shared.open = id }
@@ -107,6 +109,8 @@ enum Look {
 final class AppRouter {
     static let shared = AppRouter()
     var open: String?
+    /// A class reminder was tapped: open the + sheet with this subject (its `cardKey`).
+    var startKey: String?
     /// Set from anywhere to show the live recording screen (Home presents it).
     var showLive = false
 }

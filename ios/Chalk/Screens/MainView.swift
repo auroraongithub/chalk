@@ -14,6 +14,8 @@ final class Nav {
     var showLive = false
     var showSettings = false
     var showSearch = false
+    /// Picked in the + sheet when it opens (a class reminder, a subject's page); otherwise the timetable decides.
+    var startSubject: Subject?
 
     /// The bottom bar hides once a tab has opened something (a class has its own bar at the bottom).
     var barVisible: Bool { tab == .classes ? classesPath.isEmpty : reviewPath.isEmpty }
@@ -30,7 +32,7 @@ final class Nav {
 
 /// Two tabs (Classes, Review) and a record button, with search and settings at the top of both.
 struct MainView: View {
-    @Query(sort: \Lecture.started, order: .reverse) private var lectures: [Lecture]
+    @Query private var subjects: [Subject]
     @State private var nav = Nav.shared
     @State private var session = RecordingSession.shared
     @State private var router = AppRouter.shared
@@ -65,8 +67,8 @@ struct MainView: View {
         }
         .animation(.smooth(duration: 0.3), value: nav.barVisible)
         .animation(.smooth(duration: 0.3), value: session.isRecording)
-        .sheet(isPresented: $nav.showStart) {
-            StartSheet(preset: lectures.first?.subject) { _ in
+        .sheet(isPresented: $nav.showStart, onDismiss: { nav.startSubject = nil }) {
+            StartSheet(preset: nav.startSubject) { _ in
                 nav.showStart = false
                 nav.showLive = true
             }
@@ -89,6 +91,15 @@ struct MainView: View {
         .onChange(of: router.showLive) { _, on in
             if on { nav.showLive = true; router.showLive = false }
         }
+        .onChange(of: router.startKey) { _, key in
+            guard let key else { return }
+            router.startKey = nil
+            nav.startSubject = subjects.first { $0.cardKey == key }
+            nav.classesPath = []
+            nav.tab = .classes
+            nav.record()
+        }
+        .onAppear { Reminders.refresh(subjects) }
         .onChange(of: router.open) { _, id in
             if let id { nav.open(id); router.open = nil }
         }

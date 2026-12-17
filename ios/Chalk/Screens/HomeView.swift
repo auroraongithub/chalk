@@ -131,11 +131,11 @@ struct HomeView: View {
         guard Demo.isOn || Demo.e2e else { return }
         let db = years.flatMap(\.subjects).first { $0.name.hasPrefix("IT 212") }
         switch Demo.screen {
-        case "start": nav.showStart = true
+        case "start", "start-now": nav.showStart = true
         case "live": nav.showLive = true
         case "settings", "dev": nav.showSettings = true
         case "search": nav.showSearch = true
-        case "subject", "subject-select", "study", "study-guide", "study-hub": if let db { nav.classesPath = [.subject(db.persistentModelID.storeID)] }
+        case "subject", "subject-select", "schedule", "study", "study-guide", "study-hub": if let db { nav.classesPath = [.subject(db.persistentModelID.storeID)] }
         case "lecture", "lecture-edit", "lecture-notes", "lecture-notes-edit", "lecture-change", "ask", "notes-image", "flashcards", "flashcards-answer": nav.classesPath = [.lecture("demo-main")]
         case "lecture-transcribing": nav.classesPath = [.lecture("demo-busy")]
         case "review", "practice", "practice-answer", "cards": nav.tab = .review

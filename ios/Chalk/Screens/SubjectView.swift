@@ -19,6 +19,7 @@ struct SubjectView: View {
     @State private var guides: [StudyStore.Guide] = []
     @State private var openGuide: StudyStore.Guide?
     @State private var showHub = false
+    @State private var showSchedule = false
     @State private var starting = false
     @State private var session = RecordingSession.shared
     @State private var search = ""
@@ -65,6 +66,11 @@ struct SubjectView: View {
                     }
                 }
                 Section {
+                    NavigationLink {
+                        ScheduleView(subject: s)
+                    } label: {
+                        LabeledContent("Schedule", value: s.schedule.isEmpty ? "None" : Timetable.summary(s.schedule))
+                    }
                     NavigationLink {
                         WordListView(subject: s)
                     } label: {
@@ -188,6 +194,7 @@ struct SubjectView: View {
             }
             .navigationDestination(item: $openGuide) { g in StudyGuideView(subject: s.name, guide: g) }
             .navigationDestination(isPresented: $showHub) { StudyHubView(subject: s) }
+            .navigationDestination(isPresented: $showSchedule) { ScheduleView(subject: s) }
             .onAppear {
                 guides = StudyStore.list(s.name)
                 if Demo.isOn && guides.isEmpty {
@@ -195,6 +202,7 @@ struct SubjectView: View {
                 }
                 if Demo.screen == "study" { studying = true }
                 if Demo.screen == "study-hub" { showHub = true }
+                if Demo.screen == "schedule" { showSchedule = true }
                 if Demo.screen == "study-guide" { openGuide = guides.first }
                 if Demo.screen == "subject-select", let first = s.lectures.first {
                     editMode = .active
