@@ -234,7 +234,7 @@ struct QuizView: View {
             }
         }
         .buttonStyle(.plain)
-        .disabled(shown)
+        .allowsHitTesting(!shown)
     }
 
     @ViewBuilder
