@@ -24,6 +24,13 @@ Nothing on nijika, no toybox. Everything runs on the phone.
 - [x] Class page: Notes/Transcript switcher, Ask, Change Notes, Write Notes Again, Add Material (camera, photos, files, text; text is read on the phone), camera photos during class, notification when notes are ready.
 - [x] Subject page with terms, word list, Study (whole subject, a term, or selected classes), saved study guides.
 
+## Milestone 2b: used in class, then study tools (Dec 16-17)
+- [x] Used on Sean's iPhone in real classes since Dec 16: recording locked, online transcription (Groq, then Cloudflare when Groq's free hour runs out), notes on nijika. This replaces the "not run yet" note above.
+- [x] Review tab (spaced repetition over every class's flashcards), moving classes, folding terms, recording bar on every page, sample classes in Developer.
+- [x] Timetable: schedule per subject, class on now picked in +, reminders that open +. Unit tests for on-now, next class and summary.
+- [x] Quiz, Teach It Back, Brain Dump, Recap, Materials tab with My Notes (Dec 17): server tools tested with the fake writer (`test_chalk.py`); app built in CI with demo screenshots. Not yet tried with real Claude output or on the phone.
+- [ ] Speaker labels: waiting for Sean's recordings to test diarization on nijika.
+
 ## Milestone 3: later (don't touch toybox)
 - [ ] toybox connector (optional, off by default), then Obsidian folder and Notion.
 

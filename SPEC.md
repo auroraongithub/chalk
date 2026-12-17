@@ -11,34 +11,36 @@ School year > Subject > Term > Class.
 - Select several classes and move them to another term, subject or year.
 
 ## Screens (iPhone, SwiftUI, Liquid Glass)
-**Home**: one scrolling list grouped school year > subject > term > classes. Settings button top right. Glass **+** button bottom right starts a recording. Search across all transcripts and notes from the top. Long-press or Select mode to move items.
+Two tabs at the bottom: **Classes** and **Review**. A recording bar shows on every page while a class is recording; tapping it opens Live. Search (top left) looks through every transcript and note.
 
-**Start**: tapping + asks for the subject (recent ones first, or a new one) and the term (defaults to the latest). Then Start. Always picked by hand.
+**Classes (Home)**: school year > subject > term > classes, terms fold. Glass **+** starts a recording. Settings top right. Move a class from its row or page (another term, subject or year).
+
+**Start (+)**: picks the class that's on now from the timetable (shown on top), else the subject list with "Next class: …" under it; the term defaults to the latest. **Add Schedule** shows when the picked subject has none. A schedule is never required.
 
 **Live** (during class):
-- Big transcript that fills the screen and animates: words fade in, lines slide into place, corrections animate.
-- Glass bar with timer, input level, **Mark** and **End**.
-- **Mark** drops a flag at that moment; the notes give the surrounding minute extra weight, and it shows as a highlight in the transcript.
-- Camera button: photos of the board or slides, pinned to that moment.
-- **Live Activity** on the Lock Screen and Dynamic Island: subject, timer, the latest line, and a Mark button.
-- Silence handling: after ~5 min of near silence, a notification asks "Class over?" with Stop. After 15 min of silence it stops itself and trims the silent tail.
+- Big transcript that fills the screen and animates: words fade in, lines slide into place, corrections animate. Live time in the transcript.
+- Glass bar with timer, input level, **Mark** and **End**. Camera button: photos of the board or slides, pinned to that moment (kept in the class's Materials).
+- **Mark** drops a flag at that moment; the notes give the surrounding minute extra weight.
+- **Live Activity** on the Lock Screen: subject, timer, the latest line, and a Mark button.
+- Silence handling: after a long quiet stretch, a notification asks "Class over?" with Stop.
 
-**Class page** (after End):
-- Notes / Transcript switcher at the top. Tapping a note jumps to where it was said.
-- Glass audio scrubber at the bottom. Tapping a line plays the audio from there.
-- **Ask about this class**: a chat answered from the transcript ("what did she say about foreign keys?").
-- Editing: ask for changes in words, edit the Markdown directly, regenerate.
-- Fix the transcript: correcting a misheard word adds it to the subject's word list.
-- Manually mark parts of the transcript or notes as important.
-- Add material any time (photos, PDF/PPT). This makes a small, supplementary update to the notes and keeps the user's edits; it never dumps the material in.
+**Class page**: three tabs at the top, as icons: Notes, Transcript, Materials.
+- Notes: the block editor; timestamps seek the audio. Flashcards render as a card deck.
+- Transcript: tap a line to play from there; edit or delete lines (fixes add to the word list).
+- Materials: **My Notes** (the student's own notes, same editor, kept apart; **Merge** sends a copy into chalk's notes) and everything added (photos, files, text) with the originals kept on the phone. Adding material updates the notes a little; it never dumps it in.
+- Bottom bar: play, waveform scrubber, **Continue Recording** (confirmed), and **Recap** (headphones). Recap: the first time, pick Conversation (two voices) or Explainer (one voice); the script is written on the notes server and read by the iPhone's voices (cloud voices later). While a recap plays the bar switches to it (play/pause, progress, speed and the ⋯ menu); the headphones switch back. Lock screen controls work.
+- Top right: **Ask** (chats about this class; several chats, rename, delete) and ⋯ (Quiz Me, Brain Dump, Change Notes, Write Notes Again, Add Material, Share, Rename, Move, Delete).
+- **Ask > Teach It Back**: a classmate who missed class asks you to teach it and keeps asking while your explanation is vague, incomplete or wrong. **End** shows what you explained well and what's still unclear, with a flashcard for each gap.
 
-**Subject page**: terms with their classes, the word list, and **Study**: a reviewer built from all of a term's or the whole subject's lectures ("reviewer for the midterm").
+**Quiz**: from the class page, a Review row's menu, or the subject's Study page. 5, 10 or 20 questions, an optional focus; multiple choice, true or false, and short answers (graded on meaning, Taglish answers are fine). Each answer shows why, and where in which class it was said. Results list what was missed.
 
-**Settings**: server (nijika URL plus a pairing/token entry), connectors (toybox on by default), Whisper model download, storage (delete old audio), About. Tapping the version 7 times turns on **dev mode**.
+**Brain Dump**: write (or dictate) everything you remember without looking, about one class, a term, a subject, or one topic (the notes' headings). Check sorts the important points into Missed, Vague and Remembered, and adds a card for each gap. Offered right after a class ends and as a reminder three hours later; both can be turned off in Settings. Drafts are kept.
 
-**Dev mode** (adds a Developer section in Settings and an optional stats overlay on Live):
-- Model and settings switcher: Whisper model, piece length, silence threshold, language hint. Re-run an old recording with different settings to compare.
-- Logs and server tools: app log, server/sync status, upload queue, force resend, export a class's raw files, the notes prompt that was used.
+**Review tab**: every flashcard (`q :: a` in the notes), by school year > subject > term > class. Practice what's due, or everything in a set; pause a card or a whole group; edit or delete cards; spaced repetition with a daily limit for new cards. Each row's menu: Practice Due, Practice All, Show Cards, Quiz Me, Brain Dump, Pause.
+
+**Subject page**: terms with their classes, **Study** (ask across the subject's classes, Quiz Me, Brain Dump, study guides from picked classes), the **Schedule** (days and times per weekday, optional "remind me to record" notifications that open the + sheet), and the word list.
+
+**Settings**: notes computer (link by QR), transcription (online first: Groq, then Cloudflare; the on-iPhone model as the fallback), appearance (Automatic/Light/Dark), Brain Dump (after class, reminder), storage, onboarding again. Tapping the version 7 times turns on **Developer** (model, piece and silence settings, queue, log, sample classes).
 
 ## Notes format and editor
 - Notes are a block document, Notion-style. Blocks: text, heading 1-4, toggle heading 1-4, bulleted, numbered, to-do, toggle list, quote, callout, code, block equation, divider, 2-5 columns, image (photos/slides). Inline: bold, italic, underline, strikethrough, code, link, inline equation, text and background colours.
@@ -55,7 +57,8 @@ School year > Subject > Term > Class.
 ## Recording and transcription
 - One continuous recording kept on the phone, compressed audio, and kept after the notes are made (deletable in Settings).
 - Pieces of ~30 s cut at quiet moments, transcribed on the phone with WhisperKit (multilingual turbo-class model, Neural Engine). Text pieces go to the server as they're made.
-- **Subject word list**: names and jargon fed to Whisper as a prompt so it spells them right. It grows from transcript fixes.
+- Online first: each piece goes straight from the phone to Groq whisper-large-v3-turbo, then Cloudflare Workers AI when Groq's free limit is hit, then WhisperKit on the phone. Pieces are sent in parallel.
+- **Subject word list**: names and jargon; it grows from transcript fixes and fixes spellings. (Sending it to WhisperKit as a prompt blanked Taglish output, so that's off by default.)
 
 ## Later
-Android (own Compose UI), Notion/Obsidian connectors, word-by-word streaming, Moodle slides pulled automatically, selling (store version uses the API instead of the personal plan).
+Speaker labels (professor vs students, voiceprint saved per subject), import a recording, accounts and backup, free plan and paywall, sharing, export connectors, Soniox for word-by-word streaming, Android (own Compose UI), Notion/Obsidian connectors, word-by-word streaming, Moodle slides pulled automatically, selling (store version uses the API instead of the personal plan).

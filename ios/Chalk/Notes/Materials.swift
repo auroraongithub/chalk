@@ -69,6 +69,9 @@ struct AddMaterialMenu: View {
     let lectureID: String
     var at: Double?
     @Binding var status: String?
+    /// Just a + (the Materials tab's header), instead of "Add Material".
+    var compact = false
+    var onAdded: () -> Void = {}
     @State private var photos: [PhotosPickerItem] = []
     @State private var pickPhotos = false
     @State private var camera = false
@@ -84,7 +87,11 @@ struct AddMaterialMenu: View {
             Button("Files", systemImage: "folder") { files = true }
             Button("Text", systemImage: "text.alignleft") { typing = true }
         } label: {
-            Label("Add Material", systemImage: "paperclip")
+            if compact {
+                Image(systemName: "plus").font(.body.weight(.medium)).accessibilityLabel("Add Material")
+            } else {
+                Label("Add Material", systemImage: "paperclip")
+            }
         }
         .photosPicker(isPresented: $pickPhotos, selection: $photos, maxSelectionCount: 20, matching: .images)
         .onChange(of: photos) {
@@ -97,6 +104,7 @@ struct AddMaterialMenu: View {
                 for (i, it) in items.enumerated() {
                     if let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) {
                         let t = await MaterialText.from(image: img)
+                        keep("Photo", "photo", t, img.jpegData(compressionQuality: 0.8), "jpg")
                         if !t.isEmpty { parts.append(items.count > 1 ? "[Photo \(i + 1)]\n" + t : t) }
                     }
                 }
@@ -109,7 +117,9 @@ struct AddMaterialMenu: View {
                 guard let img else { return }
                 Task {
                     status = "Reading photo…"
-                    add(await MaterialText.from(image: img), name: "Photo", kind: "photo")
+                    let t = await MaterialText.from(image: img)
+                    keep("Photo", "photo", t, img.jpegData(compressionQuality: 0.8), "jpg")
+                    add(t, name: "Photo", kind: "photo")
                 }
             }
             .ignoresSafeArea()
@@ -121,6 +131,9 @@ struct AddMaterialMenu: View {
                 var parts: [String] = []
                 for u in urls {
                     let t = await MaterialText.from(file: u)
+                    let access = u.startAccessingSecurityScopedResource()
+                    keep(u.lastPathComponent, "file", t, try? Data(contentsOf: u), u.pathExtension.isEmpty ? "dat" : u.pathExtension)
+                    if access { u.stopAccessingSecurityScopedResource() }
                     if !t.isEmpty { parts.append(urls.count > 1 ? "[\(u.lastPathComponent)]\n" + t : t) }
                 }
                 add(parts.joined(separator: "\n\n"), name: urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) files", kind: "file")
@@ -138,6 +151,7 @@ struct AddMaterialMenu: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Add", systemImage: "checkmark") {
                             typing = false
+                            keep("Text", "text", text, nil, "")
                             add(text, name: "Text", kind: "text")
                             text = ""
                         }
@@ -146,6 +160,12 @@ struct AddMaterialMenu: View {
                 }
             }
         }
+    }
+
+    /// The original stays on the phone (the Materials tab), whether or not text was found in it.
+    private func keep(_ name: String, _ kind: String, _ text: String, _ data: Data?, _ ext: String) {
+        MaterialStore.add(lectureID, name: name, kind: kind, text: text, t: at, data: data, ext: ext)
+        onAdded()
     }
 
     private func add(_ t: String, name: String, kind: String) {

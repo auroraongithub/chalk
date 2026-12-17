@@ -81,6 +81,8 @@ struct LiveView: View {
                     let t = Date().timeIntervalSince(session.started)
                     Task {
                         let text = await MaterialText.from(image: img)
+                        MaterialStore.add(l.id, name: "Photo", kind: "photo", text: text, t: t,
+                                          data: img.jpegData(compressionQuality: 0.8), ext: "jpg")
                         if !text.isEmpty {
                             NotesSync.shared.addMaterial(l.id, .init(name: "Photo at \(t.clock)", kind: "photo", text: text, t: t))
                             photos += 1

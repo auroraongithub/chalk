@@ -35,8 +35,14 @@ struct LectureView: View {
     @State private var loadedMD = ""
 
     enum ClassTab: String, CaseIterable {
-        case notes = "Notes", transcript = "Transcript"
-        var icon: String { self == .notes ? "doc.text" : "text.quote" }
+        case notes = "Notes", transcript = "Transcript", materials = "Materials"
+        var icon: String {
+            switch self {
+            case .notes: "doc.text"
+            case .transcript: "text.quote"
+            case .materials: "paperclip"
+            }
+        }
     }
 
     init(id: String) {
@@ -65,6 +71,7 @@ struct LectureView: View {
             if Demo.screen == "ask" || Demo.screen.hasPrefix("teach") { asking = true }
             if Demo.screen.hasPrefix("quiz") { quizzing = true }
             if Demo.screen.hasPrefix("dump") { dumping = true }
+            if Demo.screen.hasPrefix("materials") { tab = .materials }
             if Demo.screen == "recap" { recap.load(RecapScript.demo, for: l.id); listening = true }
             if Demo.screen == "lecture-change" { changing = true }
         }
@@ -93,10 +100,10 @@ struct LectureView: View {
     @ViewBuilder
     private func content(_ l: Lecture) -> some View {
         Group {
-            if tab == .notes {
-                NotesPane(lecture: l, doc: $doc)
-            } else {
-                transcript(l)
+            switch tab {
+            case .notes: NotesPane(lecture: l, doc: $doc)
+            case .transcript: transcript(l)
+            case .materials: MaterialsPane(lecture: l, status: $materialStatus)
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -115,7 +122,7 @@ struct LectureView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 96)
+                .frame(width: 138)
             }
             ToolbarItem(placement: .topBarTrailing) {
               // one glass shape, the two icons close together

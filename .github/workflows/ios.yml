@@ -123,6 +123,7 @@ jobs:
           shot 32-dump -screen dump
           shot 32b-dump-result -screen dump-result
           shot 33-recap -screen recap
+          shot 34-materials -screen materials
           shot 13b-study -screen study
           shot 13a-study-hub -screen study-hub
           shot 13c-study-guide -screen study-guide
