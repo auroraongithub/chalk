@@ -186,6 +186,33 @@ class T(unittest.TestCase):
                 break
             time.sleep(0.1)
         self.assertEqual(j["state"], "ready")
+        # study tools: quiz, dump and recap as jobs; grade, teach and teach_end right away
+        for kind, extra in (("quiz", {"count": 5}), ("dump", {"text": "1NF atomic"}), ("recap", {"style": "explainer"})):
+            st, o = call("POST", "/api/tool/" + kind, dict({"ids": [sid]}, **extra))
+            self.assertEqual(st, 200)
+            for _ in range(100):
+                j = call("GET", "/api/job/" + o["id"])[1]
+                if j["state"] != "working":
+                    break
+                time.sleep(0.1)
+            self.assertEqual(j["state"], "ready", j)
+            r = j["result"]
+            if kind == "quiz":
+                self.assertEqual([q["kind"] for q in r["questions"]], ["mc", "tf", "short"])
+                self.assertEqual(r["questions"][0]["class"], sid)  # an unknown class id falls back to a real one
+                self.assertEqual(r["questions"][0]["answer"], 0)
+            if kind == "dump":
+                self.assertEqual(r["points"][0]["status"], "missed")  # missed first
+                self.assertEqual((r["got"], r["total"]), (1, 2))
+            if kind == "recap":
+                self.assertEqual(r["lines"][1]["voice"], "B")
+        st, o = call("POST", "/api/tool/grade", {"ids": [sid], "q": "Why?", "model": "x", "answer": "y"})
+        self.assertEqual(o["verdict"], "partly")
+        st, o = call("POST", "/api/tool/teach", {"ids": [sid], "history": [{"r": "u", "t": "1NF is atomic"}]})
+        self.assertTrue(o["reply"])
+        st, o = call("POST", "/api/tool/teach_end", {"ids": [sid], "history": []})
+        self.assertEqual(o["unclear"][0]["point"], "2NF")
+        self.assertEqual(call("POST", "/api/tool/nope", {"ids": [sid]})[0], 404)
         # manual edit sticks
         call("PUT", "/api/s/%s/notes" % sid, raw="# Mine\n".encode())
         self.assertEqual(call("GET", "/api/s/%s?notes=1" % sid)[1]["notes"], "# Mine\n")

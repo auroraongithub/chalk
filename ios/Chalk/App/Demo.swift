@@ -228,4 +228,19 @@ enum Demo {
         }
         f.savePieces(pieces)
     }
+
+    static let quiz: [QuizItem] = [
+        QuizItem(kind: .mc, q: "What does first normal form (1NF) require?",
+                 options: ["Every table has a foreign key", "Each cell holds one value, no repeating groups",
+                           "No partial dependencies", "Every column depends on the key"],
+                 right: 1, why: "1NF is about atomic values: one value per cell and no repeating groups. The professor used the phone numbers column as the example."),
+        QuizItem(kind: .tf, q: "A table in 2NF can still have partial dependencies.", truth: false,
+                 why: "2NF removes partial dependencies: every non-key column depends on the whole key."),
+        QuizItem(kind: .short, q: "Why do we normalize a database?", model: "So each fact is stored once, which avoids update, insert and delete anomalies.",
+                 why: "Less redundancy means fewer anomalies."),
+        QuizItem(kind: .mc, q: "Which one is a transitive dependency?",
+                 options: ["StudentID → Name", "StudentID → DeptID → DeptName", "OrderID, ItemID → Qty", "Name → Name"],
+                 right: 1, why: "DeptName depends on StudentID only through DeptID."),
+        QuizItem(kind: .tf, q: "The professor said 1NF and 2NF are on Friday's quiz.", truth: true, why: "Said near the end of class."),
+    ]
 }

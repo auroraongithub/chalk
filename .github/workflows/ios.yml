@@ -114,6 +114,10 @@ jobs:
           shot 12-subject -screen subject
           shot 13-subject-select -screen subject-select
           shot 13h-schedule -screen schedule
+          shot 30-quiz -screen quiz
+          shot 30b-quiz-question -screen quiz-question
+          shot 30c-quiz-answer -screen quiz-answer
+          shot 30d-quiz-done -screen quiz-done
           shot 13b-study -screen study
           shot 13a-study-hub -screen study-hub
           shot 13c-study-guide -screen study-guide

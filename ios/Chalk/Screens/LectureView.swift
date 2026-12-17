@@ -19,6 +19,7 @@ struct LectureView: View {
     @State private var tab: ClassTab = .transcript
     @State private var doc: EditorDocument?
     @State private var asking = false
+    @State private var quizzing = false
     @State private var changing = false
     @State private var confirmRewrite = false
     @State private var confirmContinue = false
@@ -57,6 +58,7 @@ struct LectureView: View {
             }
             if (doc != nil && !["lecture", "lecture-edit"].contains(Demo.screen)) || Demo.screen == "ask" { tab = .notes }
             if Demo.screen == "ask" { asking = true }
+            if Demo.screen.hasPrefix("quiz") { quizzing = true }
             if Demo.screen == "lecture-change" { changing = true }
         }
         .onChange(of: service.revision[id]) { reload() }
@@ -120,6 +122,8 @@ struct LectureView: View {
                                 withAnimation(.smooth) { doc.setAllCollapsed(doc.anyOpen) }
                             }
                         }
+                        Button("Quiz Me", systemImage: "checklist") { quizzing = true }
+                            .disabled(!NotesLink.isLinked || l.state != .done)
                         Button("Change Notes…", systemImage: "pencil.line") { changing = true }
                             .disabled(doc == nil || !NotesLink.isLinked)
                         Button("Write Notes Again", systemImage: "arrow.clockwise") { confirmRewrite = true }
@@ -209,6 +213,9 @@ struct LectureView: View {
         }
         .sheet(isPresented: $asking) {
             AskView(lectureID: l.id, title: "\(l.subject?.name ?? "") · \(l.displayTitle)")
+        }
+        .sheet(isPresented: $quizzing) {
+            QuizView(title: l.displayTitle, subject: l.subject?.name ?? "", lectures: [l])
         }
         .sheet(isPresented: $changing) {
             ChangeNotesSheet(lectureID: l.id).presentationDetents([.medium])

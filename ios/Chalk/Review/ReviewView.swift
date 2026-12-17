@@ -72,6 +72,7 @@ struct ReviewView: View {
     /// Subjects and terms the user folded; everything else shows.
     @State private var closed: Set<String> = []
     @State private var round: PracticeRound?
+    @State private var quiz: CardScope?
 
     var body: some View {
         NavigationStack(path: $nav.reviewPath) {
@@ -119,6 +120,10 @@ struct ReviewView: View {
                 case .cards(let scope): CardsView(scope: scope) { round = $0 }
                 }
             }
+        }
+        .sheet(item: $quiz) { sc in
+            let ls = quizLectures(sc)
+            QuizView(title: sc.title, subject: ls.first?.subject?.name ?? sc.title, lectures: ls)
         }
         .sheet(item: $round, onDismiss: { deck.recount() }) { r in
             PracticeView(round: r)
@@ -261,11 +266,19 @@ struct ReviewView: View {
         }
         .disabled(all.isEmpty)
         Button("Show Cards", systemImage: "list.bullet") { nav.reviewPath.append(.cards(scope)) }
+        Button("Quiz Me", systemImage: "checklist") { quiz = scope }
+            .disabled(!NotesLink.isLinked || quizLectures(scope).isEmpty)
         if store.isGroupPaused(scope.key) {
             Button("Resume", systemImage: "play.circle") { store.setGroupPaused(scope.key, false) }
         } else if scope.key != "all" {
             Button("Pause", systemImage: "pause") { store.setGroupPaused(scope.key, true) }
         }
+    }
+
+    /// The finished classes in a set, oldest first (a quiz over "all" takes the latest 30).
+    private func quizLectures(_ scope: CardScope) -> [Lecture] {
+        let ls = lectures.filter { $0.state == .done && scope.contains(deck.places[$0.id]) }
+        return Array(ls.prefix(30)).sorted { $0.started < $1.started }
     }
 
     private func expanded(_ key: String, firstOpen: Bool) -> Binding<Bool> {

@@ -196,6 +196,7 @@ struct StudyHubView: View {
     @State private var guides: [StudyStore.Guide] = []
     @State private var making = false
     @State private var asking = false
+    @State private var quizzing = false
     @State private var openGuide: StudyStore.Guide?
 
     private var ready: [Lecture] { subject.lectures.filter { $0.state == .done }.sorted { $0.started < $1.started } }
@@ -215,6 +216,13 @@ struct StudyHubView: View {
                 }
                 .foregroundStyle(.primary)
                 .disabled(ready.isEmpty)
+            }
+            Section {
+                Button { quizzing = true } label: {
+                    Label("Quiz Me", systemImage: "checklist")
+                }
+                .foregroundStyle(.primary)
+                .disabled(ready.isEmpty || !NotesLink.isLinked)
             }
             Section("Study Guides") {
                 ForEach(guides) { g in
@@ -264,6 +272,9 @@ struct StudyHubView: View {
         }
         .sheet(isPresented: $asking) {
             AskView(title: subject.name, subject: (subject.name, ready.map(\.id)))
+        }
+        .sheet(isPresented: $quizzing) {
+            QuizView(title: subject.name, subject: subject.name, lectures: ready)
         }
         .navigationDestination(item: $openGuide) { g in StudyGuideView(subject: subject.name, guide: g) }
         .onAppear {

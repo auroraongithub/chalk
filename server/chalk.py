@@ -25,6 +25,7 @@ sys.path.insert(0, HERE)
 import engines  # noqa: E402
 import connectors  # noqa: E402
 from notes import writer as notes_writer  # noqa: E402
+from notes import tools as study_tools  # noqa: E402
 
 
 def load_config():
@@ -608,6 +609,15 @@ class H(BaseHTTPRequestHandler):
             if o is None:
                 raise KeyError(p[1])
             return self.reply(200, o)
+        if len(p) == 2 and p[0] == "tool" and method == "POST":
+            return self.tool(p[1], self.jbody())
+        if len(p) == 2 and p[0] == "job" and method == "GET":
+            if not re.fullmatch(r"[0-9a-f-]{10,40}", p[1]):
+                raise KeyError(p[1])
+            o = jload(os.path.join(DATA, "jobs", p[1] + ".json"))
+            if o is None:
+                raise KeyError(p[1])
+            return self.reply(200, o)
         if len(p) < 2 or p[0] != "s":
             return self.reply(404, {"error": "not found"})
         sid = p[1]
@@ -774,6 +784,47 @@ class H(BaseHTTPRequestHandler):
                 save_meta(sid, m)
             return self.reply(200, m)
         return self.reply(404, {"error": "not found"})
+
+    def tool(self, kind, b):
+        """Study tools over some classes. Quick ones answer now; slow ones (quiz, dump, recap) run as a job the
+        phone polls at /api/job/<id>."""
+        ids = [i for i in (b.get("ids") or []) if isinstance(i, str)][:60]
+        if not ids:
+            raise ValueError("pick some classes")
+        classes = sorted(((dict(meta(i), id=i), read_notes(i), transcript_text(i)) for i in ids),
+                         key=lambda c: c[0].get("started") or 0)
+        subject = str(b.get("subject") or classes[0][0].get("subject") or "Class")
+        cfg = CFG.get("notes") or {}
+        hist = [h for h in (b.get("history") or []) if isinstance(h, dict)]
+        if kind == "grade":
+            return self.reply(200, study_tools.grade(cfg, subject, classes, str(b.get("q") or ""),
+                                                     str(b.get("model") or ""), str(b.get("answer") or "")))
+        if kind == "teach":
+            return self.reply(200, {"reply": study_tools.teach(cfg, subject, classes, hist)})
+        if kind == "teach_end":
+            return self.reply(200, study_tools.teach_end(cfg, subject, classes, hist))
+        if kind == "quiz":
+            fn = lambda: study_tools.quiz(cfg, subject, classes, b.get("count") or 10, str(b.get("focus") or ""))
+        elif kind == "dump":
+            fn = lambda: study_tools.dump(cfg, subject, classes, str(b.get("text") or ""), str(b.get("topic") or ""))
+        elif kind == "recap":
+            fn = lambda: study_tools.recap(cfg, subject, classes, str(b.get("style") or "conversation"))
+        else:
+            return self.reply(404, {"error": "no such tool"})
+        jid = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
+        jp = os.path.join(DATA, "jobs", jid + ".json")
+        os.makedirs(os.path.dirname(jp), exist_ok=True)
+        jsave(jp, {"id": jid, "kind": kind, "state": "working"})
+
+        def run():
+            try:
+                jsave(jp, {"id": jid, "kind": kind, "state": "ready", "result": fn()})
+            except Exception as e:
+                traceback.print_exc()
+                jsave(jp, {"id": jid, "kind": kind, "state": "failed", "error": "%s: %s" % (type(e).__name__, str(e)[:300])})
+
+        threading.Thread(target=run, daemon=True).start()
+        return self.reply(200, {"id": jid})
 
     def static(self, path):
         rel = os.path.normpath(path.lstrip("/")).replace("\\", "/")

@@ -82,5 +82,23 @@ class Fake:
         self.calls.append((system, user))
         if self.reply:
             return self.reply
+        tool = system.rsplit("TOOL:", 1)[-1].strip() if "TOOL:" in system else ""
+        if tool:
+            return FAKE_TOOLS.get(tool, "{}")
         return "# Notes\n\n## Main points\n- %s\n\n## Flashcards\nWhat is tested? :: what was taught\n" % (
             user.strip().splitlines()[-1][:120] if user.strip() else "nothing")
+
+
+FAKE_TOOLS = {
+    "quiz": '{"questions": [{"kind": "mc", "q": "What does 1NF require?", "options": ["Atomic values", "No keys", '
+            '"One table", "Indexes"], "answer": 0, "why": "Each cell holds one value.", "class": "x", "at": 12},'
+            '{"kind": "tf", "q": "2NF allows partial dependencies.", "answer": false, "why": "It removes them.", "at": 30},'
+            '{"kind": "short", "q": "Why normalize?", "answer": "To store each fact once.", "why": "Less redundancy."}]}',
+    "grade": '{"verdict": "partly", "note": "Missing why it matters.", "at": 12}',
+    "dump": '{"points": [{"point": "1NF is atomic values", "status": "got"}, {"point": "Quiz on Friday", '
+            '"status": "missed", "card": "When is the quiz? :: Friday", "at": 40}], "extra": []}',
+    "teach": "What's a partial dependency?",
+    "teach_end": '{"well": ["1NF"], "unclear": [{"point": "2NF", "card": "What is 2NF? :: No partial dependency"}]}',
+    "recap": '{"title": "Normalization", "lines": [{"voice": "A", "text": "Today was about normalization."}, '
+             '{"voice": "B", "text": "Why does it matter?"}]}',
+}

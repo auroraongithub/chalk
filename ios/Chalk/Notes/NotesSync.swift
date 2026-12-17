@@ -339,4 +339,26 @@ final class NotesSync {
             }
         }
     }
+
+    /// A study tool on the notes server (quiz, grade, dump, teach, teach_end, recap). The slow ones run as a job
+    /// that's polled until it's done; stopping the task stops waiting.
+    func tool(_ kind: String, ids: [String], subject: String, _ extra: [String: Any] = [:]) async throws -> [String: Any] {
+        guard let api = NotesAPI.current else { throw NotesError.notLinked }
+        for id in ids { await push(id) }
+        var body = extra
+        body["ids"] = ids
+        body["subject"] = subject
+        let r = try await api.json("POST", "tool/\(kind)", body: body, timeout: 240)
+        guard ["quiz", "dump", "recap"].contains(kind) else { return r }
+        guard let jid = r["id"] as? String else { throw NotesError.message("Couldn't start it. Try again.") }
+        while true {
+            try await Task.sleep(for: .seconds(3))
+            let o = try await api.json("GET", "job/\(jid)")
+            switch o["state"] as? String {
+            case "ready": return o["result"] as? [String: Any] ?? [:]
+            case "failed": throw NotesError.message("That didn't work. Try again.")
+            default: continue
+            }
+        }
+    }
 }
