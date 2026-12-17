@@ -17,6 +17,9 @@ struct SyncState: Codable {
     var dirty = false
     var pendingMaterials: [Material] = []
     var notified = false
+    /// The whole recording went to the computer to label speakers; when (seconds since 1970).
+    var recordingSent: Double?
+    var speakersDone: Bool?
 
     struct Material: Codable, Hashable {
         var name: String
@@ -176,7 +179,13 @@ final class NotesSync {
     private func waitingIDs() -> [String] {
         guard let ctx = context else { return [] }
         let all = (try? ctx.fetch(FetchDescriptor<Lecture>())) ?? []
-        return all.map(\.id).filter { [.waiting, .writing, .updating].contains(state($0).phase) }
+        return all.map(\.id).filter { id in
+            let s = state(id)
+            if [.waiting, .writing, .updating].contains(s.phase) { return true }
+            // speakers are being labeled: check for up to two hours
+            if let sent = s.recordingSent, s.speakersDone != true { return Date().timeIntervalSince1970 - sent < 7200 }
+            return s.phase == .ready && s.recordingSent == nil && Speakers.enabled
+        }
     }
 
     /// Checks one class on the computer; brings notes back when they're ready.
@@ -208,11 +217,35 @@ final class NotesSync {
         default: break
         }
         files.saveSync(s)
+        if let sp = o["speakers"] as? [String: Any], s.speakersDone != true {
+            Speakers.save(id, sp)
+            update(id) { $0.speakersDone = true }
+            bump(id)
+        }
+        if s.phase == .ready && s.recordingSent == nil { Task { await sendRecording(id) } }
         if before != s.phase || st == "ready" { bump(id) }
         if s.phase == .ready && before != .ready && !s.notified {
             s.notified = true
             files.saveSync(s)
             notifyReady(id)
+        }
+    }
+
+    private var uploading: Set<String> = []
+
+    /// The whole recording, so the computer can tell the professor from students. Wi-Fi only.
+    func sendRecording(_ id: String) async {
+        guard Speakers.enabled, let api = NotesAPI.current, !uploading.contains(id) else { return }
+        let files = LectureFiles(id: id)
+        guard let d = try? Data(contentsOf: files.audio, options: .mappedIfSafe) else { return }
+        uploading.insert(id)
+        defer { uploading.remove(id) }
+        do {
+            _ = try await api.raw("PUT", "s/\(id)/recording", body: d, contentType: "audio/mp4", timeout: 900, cellular: false)
+            update(id) { $0.recordingSent = Date().timeIntervalSince1970 }
+            Log.add("recording sent for speakers: \(d.count / 1_000_000) MB")
+        } catch {
+            Log.add("recording not sent yet: \(error.localizedDescription)")
         }
     }
 
@@ -360,5 +393,53 @@ final class NotesSync {
             default: continue
             }
         }
+    }
+}
+
+/// Who said each transcript line, from the notes computer: the professor (the voice that talks most) or
+/// someone else. Kept next to the class's files; the student's own fixes win.
+enum Speakers {
+    static var enabled: Bool { UserDefaults.standard.object(forKey: "speakers-on") as? Bool ?? true }
+
+    struct Saved: Codable {
+        var lines: [Double: Int] = [:]   // line start -> speaker
+        var main: Int?
+        var fixes: [String: Bool] = [:]  // line id -> is the professor
+    }
+
+    static func url(_ id: String) -> URL { LectureFiles(id: id).dir.appending(path: "speakers.json") }
+
+    static func load(_ id: String) -> Saved? {
+        guard let d = try? Data(contentsOf: url(id)) else { return nil }
+        return try? JSONDecoder().decode(Saved.self, from: d)
+    }
+
+    static func write(_ id: String, _ s: Saved) {
+        if let d = try? JSONEncoder().encode(s) { try? d.write(to: url(id)) }
+    }
+
+    static func save(_ id: String, _ o: [String: Any]) {
+        var s = load(id) ?? Saved()
+        s.lines = [:]
+        for pair in o["lines"] as? [[Any]] ?? [] {
+            guard pair.count == 2, let t = (pair[0] as? NSNumber)?.doubleValue, let w = (pair[1] as? NSNumber)?.intValue else { continue }
+            s.lines[(t * 100).rounded() / 100] = w
+        }
+        s.main = (o["main"] as? NSNumber)?.intValue
+        write(id, s)
+    }
+
+    /// nil when unknown (too short to tell, or not labeled yet).
+    static func isProfessor(_ line: Line, in s: Saved?) -> Bool? {
+        guard let s else { return nil }
+        if let f = s.fixes[line.id] { return f }
+        guard let main = s.main, let w = s.lines[(line.t * 100).rounded() / 100] else { return nil }
+        return w == main
+    }
+
+    static func fix(_ id: String, _ line: Line, professor: Bool) {
+        var s = load(id) ?? Saved()
+        s.fixes[line.id] = professor
+        write(id, s)
     }
 }

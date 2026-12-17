@@ -248,4 +248,11 @@ enum Demo {
         well: ["Why normalize: each fact stored once", "1NF: one value per cell"],
         unclear: [.init(point: "What a partial dependency is", card: ("What is a partial dependency?", "A non-key column that depends on only part of a composite key"), lectureID: "demo-main"),
                   .init(point: "How 3NF differs from 2NF", card: ("How is 3NF different from 2NF?", "3NF also removes transitive dependencies"), lectureID: "demo-main")])
+
+    /// Every fifth line or so a student, for the "speakers" screenshot.
+    static func speakers(_ lines: [Line]) -> Speakers.Saved {
+        var s = Speakers.Saved(main: 0)
+        for (i, l) in lines.enumerated() { s.lines[(l.t * 100).rounded() / 100] = [3, 4, 9].contains(i % 10) ? 1 : 0 }
+        return s
+    }
 }

@@ -124,6 +124,7 @@ jobs:
           shot 32b-dump-result -screen dump-result
           shot 33-recap -screen recap
           shot 34-materials -screen materials
+          shot 35-speakers -screen speakers
           shot 13b-study -screen study
           shot 13a-study-hub -screen study-hub
           shot 13c-study-guide -screen study-guide

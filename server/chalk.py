@@ -376,6 +376,8 @@ def job(sid, label, fn, ok_state="ready"):
                 save_meta(sid, m)
             if CFG.get("auto_send", True):
                 send(sid, [c.id for c in CONNECTORS if c.auto])
+            if not speakers(sid):
+                label_speakers(sid)  # the recording came before the transcript was complete
         except Exception as e:
             traceback.print_exc()
             with LOCK:
@@ -384,6 +386,48 @@ def job(sid, label, fn, ok_state="ready"):
                 m.update(state="ready" if had else "failed", job="",
                          notes_state="%s failed: %s: %s" % (label, type(e).__name__, str(e)[:300]))
                 save_meta(sid, m)
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+# ---------------------------------------------------------------- speakers (who said each line)
+
+DIAR_PY = os.path.expanduser(os.environ.get("CHALK_DIAR_PY", "~/chalk-diar/bin/python"))
+DIAR_LOCK = threading.Lock()
+
+
+def diar_lines(sid):
+    """Every transcript line's (start, end), in transcript order."""
+    return [(s["t"], s.get("e") or s["t"]) for x in segs_of(sid) for s in x["segs"]]
+
+
+def speakers(sid):
+    """{"lines": [[t, who], ...], "main": n} once the recording has been labeled, else None."""
+    return jload(os.path.join(sdir(sid), "speakers.json"))
+
+
+def label_speakers(sid):
+    """Run diarize.py on the class recording (its own venv, one class at a time) and keep a speaker per line."""
+    rec = os.path.join(sdir(sid), "recording.m4a")
+    if not (os.path.exists(rec) and os.path.exists(DIAR_PY)):
+        return
+
+    def run():
+        with DIAR_LOCK:
+            try:
+                lines = diar_lines(sid)
+                if not lines:
+                    return
+                lp = os.path.join(sdir(sid), "lines.json")
+                jsave(lp, lines)
+                out = subprocess.run([DIAR_PY, os.path.join(HERE, "diarize.py"), rec, lp],
+                                     capture_output=True, text=True, timeout=3600, check=True).stdout
+                o = json.loads(out)
+                jsave(os.path.join(sdir(sid), "speakers.json"),
+                      {"lines": [[t, w] for (t, _), w in zip(lines, o["who"])], "main": o["main"],
+                       "talk": o["talk"], "secs": o["secs"], "at": time.time()})
+            except Exception:
+                traceback.print_exc()
 
     threading.Thread(target=run, daemon=True).start()
 
@@ -626,7 +670,7 @@ class H(BaseHTTPRequestHandler):
             m = meta(sid)
             since = int(q.get("since") or -1)
             pieces = [x for x in segs_of(sid) if x["n"] > since]
-            out = {"meta": m, "pieces": pieces}
+            out = {"meta": m, "pieces": pieces, "speakers": speakers(sid)}
             if m["state"] in ("ready", "failed") or q.get("notes"):
                 out["notes"] = read_notes(sid)
             return self.reply(200, out)
@@ -635,6 +679,7 @@ class H(BaseHTTPRequestHandler):
             data = self.body(limit=600 << 20)
             with open(os.path.join(sdir(sid), "recording.m4a"), "wb") as f:
                 f.write(data)
+            label_speakers(sid)
             return self.reply(200, {"ok": True, "bytes": len(data)})
         if len(p) == 4 and p[2] == "chunk" and method == "PUT":
             n = int(p[3])

@@ -26,7 +26,7 @@ Two tabs at the bottom: **Classes** and **Review**. A recording bar shows on eve
 
 **Class page**: three tabs at the top, as icons: Notes, Transcript, Materials.
 - Notes: the block editor; timestamps seek the audio. Flashcards render as a card deck.
-- Transcript: tap a line to play from there; edit or delete lines (fixes add to the word list).
+- Transcript: tap a line to play from there; edit or delete lines (fixes add to the word list). **Speakers**: after class the recording goes to the notes computer over Wi-Fi, which groups the lines by voice; the voice that talks most is the professor, other lines are grey and labeled Student. A line's menu fixes a wrong label. Off in Settings.
 - Materials: **My Notes** (the student's own notes, same editor, kept apart; **Merge** sends a copy into chalk's notes) and everything added (photos, files, text) with the originals kept on the phone. Adding material updates the notes a little; it never dumps it in.
 - Bottom bar: play, waveform scrubber, **Continue Recording** (confirmed), and **Recap** (headphones). Recap: the first time, pick Conversation (two voices) or Explainer (one voice); the script is written on the notes server and read by the iPhone's voices (cloud voices later). While a recap plays the bar switches to it (play/pause, progress, speed and the ⋯ menu); the headphones switch back. Lock screen controls work.
 - Top right: **Ask** (chats about this class; several chats, rename, delete) and ⋯ (Quiz Me, Brain Dump, Change Notes, Write Notes Again, Add Material, Share, Rename, Move, Delete).
@@ -61,4 +61,4 @@ Two tabs at the bottom: **Classes** and **Review**. A recording bar shows on eve
 - **Subject word list**: names and jargon; it grows from transcript fixes and fixes spellings. (Sending it to WhisperKit as a prompt blanked Taglish output, so that's off by default.)
 
 ## Later
-Speaker labels (professor vs students, voiceprint saved per subject), import a recording, accounts and backup, free plan and paywall, sharing, export connectors, Soniox for word-by-word streaming, Android (own Compose UI), Notion/Obsidian connectors, word-by-word streaming, Moodle slides pulled automatically, selling (store version uses the API instead of the personal plan).
+Remembering the professor's voice across classes, import a recording, accounts and backup, free plan and paywall, sharing, export connectors, Soniox for word-by-word streaming, Android (own Compose UI), Notion/Obsidian connectors, word-by-word streaming, Moodle slides pulled automatically, selling (store version uses the API instead of the personal plan).

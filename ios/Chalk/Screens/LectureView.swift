@@ -10,6 +10,7 @@ struct LectureView: View {
     @State private var pieces: [Piece] = []
     @State private var player = AudioPlayer()
     @State private var recap = RecapPlayer()
+    @State private var speakers: Speakers.Saved?
     @State private var listening = false
     @State private var makingRecap = false
     @State private var pickStyle = false
@@ -67,7 +68,7 @@ struct LectureView: View {
             NoteTimes.shared.seek = { [id] t in
                 player.play(LectureFiles(id: id).audio, at: t)
             }
-            if (doc != nil && !["lecture", "lecture-edit"].contains(Demo.screen)) || Demo.screen == "ask" || Demo.screen.hasPrefix("teach") { tab = .notes }
+            if (doc != nil && !["lecture", "lecture-edit", "speakers"].contains(Demo.screen)) || Demo.screen == "ask" || Demo.screen.hasPrefix("teach") { tab = .notes }
             if Demo.screen == "ask" || Demo.screen.hasPrefix("teach") { asking = true }
             if Demo.screen.hasPrefix("quiz") { quizzing = true }
             if Demo.screen.hasPrefix("dump") { dumping = true }
@@ -76,7 +77,7 @@ struct LectureView: View {
             if Demo.screen == "lecture-change" { changing = true }
         }
         .onChange(of: service.revision[id]) { reload() }
-        .onChange(of: sync.revision[id]) { loadNotes() }
+        .onChange(of: sync.revision[id]) { loadNotes(); speakers = Speakers.load(id) }
         .alert(sendStatus ?? "", isPresented: Binding(get: { sendStatus != nil && sendStatus != "Sending…" },
                                                        set: { if !$0 { sendStatus = nil } })) {
             Button("OK") { sendStatus = nil }
@@ -299,14 +300,24 @@ struct LectureView: View {
                     }
                 }
                 Section {
-                    ForEach(lines) { line in
-                        TranscriptRow(line: line, marked: isMarked(line, l), playing: player.isPlaying && player.current(in: line))
+                    ForEach(Array(lines.enumerated()), id: \.element.id) { i, line in
+                        let prof = Speakers.isProfessor(line, in: speakers)
+                        let before = i > 0 ? Speakers.isProfessor(lines[i - 1], in: speakers) : nil
+                        TranscriptRow(line: line, marked: isMarked(line, l), playing: player.isPlaying && player.current(in: line),
+                                      professor: prof, label: prof != nil && (i == 0 || before != prof))
                             .contentShape(Rectangle())
                             .onTapGesture { player.play(LectureFiles(id: id).audio, at: line.t) }
                             .contextMenu {
                                 Button("Edit", systemImage: "pencil") { editing = line }
                                 Button(isMarked(line, l) ? "Unmark" : "Mark", systemImage: "flag") { toggleMark(line, l) }
                                 Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text }
+                                if speakers != nil {
+                                    Button(prof == true ? "Said by a Student" : "Said by the Professor",
+                                           systemImage: prof == true ? "person.2" : "person") {
+                                        Speakers.fix(id, line, professor: prof != true)
+                                        speakers = Speakers.load(id)
+                                    }
+                                }
                                 Divider()
                                 Button("Delete", systemImage: "trash", role: .destructive) { remove(line) }
                             }
@@ -331,7 +342,10 @@ struct LectureView: View {
         }
     }
 
-    private func reload() { pieces = LectureFiles(id: id).loadPieces() }
+    private func reload() {
+        pieces = LectureFiles(id: id).loadPieces()
+        speakers = Demo.isOn && Demo.screen == "speakers" ? Demo.speakers(pieces.flatMap(\.lines)) : Speakers.load(id)
+    }
 
     private func loadNotes() {
         let files = LectureFiles(id: id)
@@ -489,8 +503,26 @@ struct TranscriptRow: View {
     let line: Line
     let marked: Bool
     let playing: Bool
+    /// nil: not known; false: a student (shown grey).
+    var professor: Bool? = nil
+    /// Name the speaker above this line (where the speaker changes).
+    var label = false
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if label, let professor {
+                Text(professor ? "Professor" : "Student")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 54)
+                    .padding(.top, 6)
+            }
+            row
+        }
+        .listRowBackground(marked ? Color.orange.opacity(0.1) : playing ? Color.primary.opacity(0.06) : nil)
+    }
+
+    private var row: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(line.t.clock)
                 .font(.caption.monospacedDigit())
@@ -498,12 +530,12 @@ struct TranscriptRow: View {
                 .frame(width: 44, alignment: .leading)
             Text(line.text)
                 .fontWeight(playing ? .medium : .regular)
+                .foregroundStyle(professor == false ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
             Spacer(minLength: 0)
             if marked {
                 Image(systemName: "flag.fill").font(.caption).foregroundStyle(.orange)
             }
         }
-        .listRowBackground(marked ? Color.orange.opacity(0.1) : playing ? Color.primary.opacity(0.06) : nil)
     }
 }
 

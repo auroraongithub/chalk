@@ -29,7 +29,7 @@ Nothing on nijika, no toybox. Everything runs on the phone.
 - [x] Review tab (spaced repetition over every class's flashcards), moving classes, folding terms, recording bar on every page, sample classes in Developer.
 - [x] Timetable: schedule per subject, class on now picked in +, reminders that open +. Unit tests for on-now, next class and summary.
 - [x] Quiz, Teach It Back, Brain Dump, Recap, Materials tab with My Notes (Dec 17): server tools tested with the fake writer (`test_chalk.py`); app built in CI with demo screenshots. Not yet tried with real Claude output or on the phone.
-- [ ] Speaker labels: waiting for Sean's recordings to test diarization on nijika.
+- [x] Speaker labels built: tested on nijika with a public 4-speaker clip (professor right, 9 of 10 lines right, a 1.8 s line missed; 3.7 s of work for 57 s). Not yet tested on a real classroom recording (needs Sean's phone).
 
 ## Milestone 3: later (don't touch toybox)
 - [ ] toybox connector (optional, off by default), then Obsidian folder and Notion.

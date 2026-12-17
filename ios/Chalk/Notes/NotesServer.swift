@@ -138,13 +138,14 @@ struct NotesAPI {
     }
 
     func raw(_ method: String, _ path: String, body: Data? = nil, contentType: String = "application/json",
-             base: String? = nil, timeout: TimeInterval = 20) async throws -> Data {
+             base: String? = nil, timeout: TimeInterval = 20, cellular: Bool = true) async throws -> Data {
         let b: String
         if let base { b = base } else { b = try await reachable() }
         guard let url = URL(string: b + "/api/" + path) else { throw NotesError.unreachable }
         var r = URLRequest(url: url)
         r.httpMethod = method
         r.timeoutInterval = timeout
+        r.allowsExpensiveNetworkAccess = cellular
         if let token { r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body {
             r.httpBody = body

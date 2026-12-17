@@ -26,6 +26,7 @@ Runs on nijika (`~/chalk-server`, systemd user unit `chalk`, port 8795). Deploy:
 | File | What's in it |
 |---|---|
 | `chalk.py` | HTTP API, pairing, sessions on disk (`data/sessions/<id>/`), the worker that writes notes after End, jobs |
+| `diarize.py` | Speakers: one voice fingerprint per transcript line (CAM++ via sherpa-onnx), grouped by similarity. Runs in its own venv `~/chalk-diar` (models in `~/chalk-diar/models`), about 3 minutes per 90-minute class |
 | `notes/prompts.py` | The notes, edit, material, ask and study prompts |
 | `notes/writer.py` | Notes, edits, materials, ask, study guides |
 | `notes/tools.py` | Study tools: quiz, grading, brain dump check, Teach It Back, recap script |
@@ -43,6 +44,7 @@ Runs on nijika (`~/chalk-server`, systemd user unit `chalk`, port 8795). Deploy:
 | `GET s`, `POST s` | List classes; create one |
 | `GET s/<id>` | Meta, transcript pieces (`?since=n`), notes |
 | `PUT s/<id>/text/<n>` | A transcribed piece from the phone |
+| `PUT s/<id>/recording` | The whole recording; starts speaker labeling (`speakers` in `GET s/<id>`) |
 | `PUT s/<id>/chunk/<n>` | A piece's audio, for server-side transcription |
 | `POST s/<id>/end`, `redo`, `marks`, `meta`, `delete`, `send` | End class; write notes again; marks; term and word list; delete; send to connectors |
 | `PUT s/<id>/notes` | Notes edited on the phone |

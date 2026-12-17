@@ -17,6 +17,7 @@ struct SettingsView: View {
     @AppStorage("appearance") private var appearance = Appearance.system
     @AppStorage("dump-after") private var dumpAfter = true
     @AppStorage("dump-remind") private var dumpRemind = true
+    @AppStorage("speakers-on") private var speakersOn = true
     @State private var export = MarkdownExport.shared
     @State private var pickFolder = false
 
@@ -88,6 +89,12 @@ struct SettingsView: View {
                     Text("Brain Dump")
                 } footer: {
                     Text("Write what you remember, then see what you missed.")
+                }
+
+                Section {
+                    Toggle(isOn: $speakersOn) { Label("Label Speakers", systemImage: "person.2") }
+                } footer: {
+                    Text("Greys out students in the transcript. Sends the recording to your notes computer over Wi-Fi after class.")
                 }
 
                 Section("Storage") {
