@@ -13,6 +13,7 @@ struct HomeView: View {
     @State private var nav = Nav.shared
     @State private var collapsed: Set<String> = []
     @State private var newYear = false
+    @State private var moving: Lecture?
     @State private var yearName = ""
 
     var body: some View {
@@ -24,6 +25,9 @@ struct HomeView: View {
                         ForEach(Array(week)) { l in
                             NavigationLink(value: Route.lecture(l.id)) { LectureRow(lecture: l, showSubject: true) }
                                 .listRowBackground(Color.clear)
+                                .contextMenu {
+                                    Button("Move to…", systemImage: "folder") { moving = l }
+                                }
                         }
                     } header: {
                         Text("This Week")
@@ -75,6 +79,12 @@ struct HomeView: View {
                         nav.showSettings = true
                     }
                     .accessibilityLabel("Settings")
+                }
+            }
+            .sheet(item: $moving) { l in
+                MoveSheet(years: years, current: l.term) { term in
+                    l.term = term
+                    try? ctx.save()
                 }
             }
             .alert("New school year", isPresented: $newYear) {

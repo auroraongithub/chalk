@@ -22,6 +22,8 @@ struct LectureView: View {
     @State private var changing = false
     @State private var confirmRewrite = false
     @State private var confirmContinue = false
+    @State private var moving = false
+    @Query(sort: \SchoolYear.created, order: .reverse) private var years: [SchoolYear]
     @State private var materialStatus: String?
     @State private var notesError: String?
     @State private var loadedMD = ""
@@ -157,6 +159,7 @@ struct LectureView: View {
                             }
                         }
                     }
+                    Button("Move to…", systemImage: "folder") { moving = true }
                     Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
                         .disabled(RecordingSession.shared.lecture?.id == l.id)
                 } label: {
@@ -175,6 +178,7 @@ struct LectureView: View {
                 }
               }
             }
+            if RecordingSession.shared.lecture?.id != l.id {
             ToolbarItem(placement: .bottomBar) {
                 Button {
                     if player.isPlaying { player.pause() } else { player.play(LectureFiles(id: id).audio, at: player.time) }
@@ -194,6 +198,13 @@ struct LectureView: View {
                     .confirmationDialog("Record more into this class?", isPresented: $confirmContinue, titleVisibility: .visible) {
                         Button("Continue Recording") { Task { await continueRecording(l) } }
                     }
+            }
+            }
+        }
+        .sheet(isPresented: $moving) {
+            MoveSheet(years: years, current: l.term) { term in
+                l.term = term
+                try? ctx.save()
             }
         }
         .sheet(isPresented: $asking) {
@@ -379,7 +390,23 @@ struct ProgressRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if lecture.state == .recording {
-                Label("Recording", systemImage: "record.circle").foregroundStyle(.red)
+                Button { Nav.shared.showLive = true } label: {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        HStack {
+                            Label("Recording", systemImage: "record.circle")
+                            Spacer()
+                            if RecordingSession.shared.lecture?.id == lecture.id {
+                                Text(ctx.date.timeIntervalSince(lecture.started).clock).monospacedDigit()
+                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                            }
+                        }
+                        .foregroundStyle(.red)
+                        .contentShape(.rect)
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(RecordingSession.shared.lecture?.id != lecture.id)
+                .accessibilityHint("Opens the recording")
             } else if !models.isReady && !GroqEngine.usable && !CloudflareEngine.usable {
                 if let w = TranscriptionService.onlineAgain {
                     Label("The free online limit was reached. This continues by itself at \(w.formatted(date: .omitted, time: .shortened)), or download the model in Settings to continue now.", systemImage: "clock")

@@ -12,6 +12,8 @@ struct SubjectView: View {
     @State private var renaming = false
     @State private var name = ""
     @State private var moving = false
+    /// Terms the user folded.
+    @State private var closedTerms: Set<String> = []
     @State private var confirmDelete = false
     @State private var studying = false
     @State private var guides: [StudyStore.Guide] = []
@@ -33,11 +35,18 @@ struct SubjectView: View {
                 SearchResults(query: search, lectures: s.lectures.sorted { $0.started > $1.started }) { Nav.shared.classesPath.append(.lecture($0)) }
               } else {
                 ForEach(s.sortedTerms.reversed()) { term in
-                    Section(term.name) {
+                    Section(isExpanded: termOpen(term)) {
                         ForEach(term.sortedLectures) { l in
                             NavigationLink(value: Route.lecture(l.id)) { LectureRow(lecture: l) }
                                 .tag(l.id)
+                                .contextMenu {
+                                    Button("Move to…", systemImage: "folder") { selection = [l.id]; moving = true }
+                                    if RecordingSession.shared.lecture?.id != l.id {
+                                        Button("Delete", systemImage: "trash", role: .destructive) { selection = [l.id]; confirmDelete = true }
+                                    }
+                                }
                                 .swipeActions {
+                                    Button("Move", systemImage: "folder") { selection = [l.id]; moving = true }
                                     if RecordingSession.shared.lecture?.id != l.id {
                                         // no destructive role: that would take the row away before the question is answered
                                         Button("Delete", systemImage: "trash") {
@@ -48,9 +57,11 @@ struct SubjectView: View {
                                     }
                                 }
                         }
-                        if term.lectures.isEmpty {
+                        if term.sortedLectures.isEmpty {
                             Text("No classes").foregroundStyle(.secondary)
                         }
+                    } header: {
+                        Text(term.name)
                     }
                 }
                 Section {
@@ -65,7 +76,7 @@ struct SubjectView: View {
             .environment(\.editMode, $editMode)
             .searchable(text: $search, prompt: "This subject")
             .searchToolbarBehavior(.minimize)
-            .listStyle(.plain)
+            .listStyle(.sidebar)
             .page()
             .navigationTitle(s.name)
             .toolbar {
@@ -194,12 +205,21 @@ struct SubjectView: View {
             ContentUnavailableView("Subject deleted", systemImage: "trash")
         }
     }
+
+    private func termOpen(_ t: Term) -> Binding<Bool> {
+        let key = t.cardKey
+        return Binding(get: { !closedTerms.contains(key) },
+                       set: { on in if on { closedTerms.remove(key) } else { closedTerms.insert(key) } })
+    }
 }
 
+/// Pick where classes go: a subject (its latest term) or one of its terms.
 struct MoveSheet: View {
     let years: [SchoolYear]
+    var current: Term? = nil
     var onPick: (Term) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var ctx
 
     var body: some View {
         NavigationStack {
@@ -207,11 +227,26 @@ struct MoveSheet: View {
                 ForEach(years) { y in
                     Section(y.name) {
                         ForEach(y.subjects.sorted { $0.name < $1.name }) { s in
-                            DisclosureGroup(s.name) {
-                                ForEach(s.sortedTerms) { t in
-                                    Button(t.name) {
-                                        onPick(t)
-                                        dismiss()
+                            Button { pick(s.latestTerm ?? newTerm(s)) } label: {
+                                HStack {
+                                    Text(s.name).foregroundStyle(.primary)
+                                    Spacer()
+                                    if s.terms.count <= 1, current != nil, current?.subject?.persistentModelID == s.persistentModelID {
+                                        Image(systemName: "checkmark").foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            if s.terms.count > 1 {
+                                ForEach(s.sortedTerms.reversed()) { t in
+                                    Button { pick(t) } label: {
+                                        HStack {
+                                            Text(t.name).foregroundStyle(.secondary)
+                                            Spacer()
+                                            if current?.persistentModelID == t.persistentModelID {
+                                                Image(systemName: "checkmark").foregroundStyle(.secondary)
+                                            }
+                                        }
+                                        .padding(.leading, 18)
                                     }
                                 }
                             }
@@ -225,6 +260,17 @@ struct MoveSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
             }
         }
+    }
+
+    private func pick(_ t: Term) {
+        onPick(t)
+        dismiss()
+    }
+
+    private func newTerm(_ s: Subject) -> Term {
+        let t = Term(name: "Prelim", subject: s)
+        ctx.insert(t)
+        return t
     }
 }
 

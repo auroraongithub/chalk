@@ -47,17 +47,20 @@ struct MainView: View {
                 .accessibilityHidden(nav.tab != .review)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if nav.barVisible {
+            // the recording bar stays on every page, so the live screen is always one tap away
+            if nav.barVisible || session.isRecording {
                 VStack(spacing: 10) {
                     if session.isRecording, let l = session.lecture {
                         RecordingBar(lecture: l) { nav.showLive = true }
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    BottomBar()
+                    if nav.barVisible {
+                        BottomBar()
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
                 .padding(.horizontal, 20)
-                .padding(.bottom, 4)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .padding(.bottom, nav.barVisible ? 4 : 0)
             }
         }
         .animation(.smooth(duration: 0.3), value: nav.barVisible)
