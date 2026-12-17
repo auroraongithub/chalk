@@ -72,7 +72,7 @@ struct LectureView: View {
             if Demo.screen.hasPrefix("quiz") { quizzing = true }
             if Demo.screen.hasPrefix("dump") { dumping = true }
             if Demo.screen.hasPrefix("materials") { tab = .materials }
-            if Demo.screen == "recap" { recap.load(RecapScript.demo, for: l.id); listening = true }
+            if Demo.screen == "recap" { recap.load(RecapScript.demo, for: id); listening = true }
             if Demo.screen == "lecture-change" { changing = true }
         }
         .onChange(of: service.revision[id]) { reload() }
