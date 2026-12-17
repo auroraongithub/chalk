@@ -243,4 +243,9 @@ enum Demo {
                  right: 1, why: "DeptName depends on StudentID only through DeptID."),
         QuizItem(kind: .tf, q: "The professor said 1NF and 2NF are on Friday's quiz.", truth: true, why: "Said near the end of class."),
     ]
+
+    static let teachSummary = TeachSummary(
+        well: ["Why normalize: each fact stored once", "1NF: one value per cell"],
+        unclear: [.init(point: "What a partial dependency is", card: ("What is a partial dependency?", "A non-key column that depends on only part of a composite key"), lectureID: "demo-main"),
+                  .init(point: "How 3NF differs from 2NF", card: ("How is 3NF different from 2NF?", "3NF also removes transitive dependencies"), lectureID: "demo-main")])
 }

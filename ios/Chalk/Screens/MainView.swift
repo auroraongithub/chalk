@@ -33,6 +33,7 @@ final class Nav {
 /// Two tabs (Classes, Review) and a record button, with search and settings at the top of both.
 struct MainView: View {
     @Query private var subjects: [Subject]
+    @State private var dumpLecture: Lecture?
     @State private var nav = Nav.shared
     @State private var session = RecordingSession.shared
     @State private var router = AppRouter.shared
@@ -100,6 +101,18 @@ struct MainView: View {
             nav.record()
         }
         .onAppear { Reminders.refresh(subjects) }
+        .onChange(of: router.dump) { _, id in
+            guard let id else { return }
+            router.dump = nil
+            // after the live screen has gone
+            Task {
+                try? await Task.sleep(for: .milliseconds(900))
+                dumpLecture = subjects.flatMap(\.lectures).first { $0.id == id }
+            }
+        }
+        .sheet(item: $dumpLecture) { l in
+            BrainDumpView(title: l.displayTitle, subject: l.subject?.name ?? "", lectures: [l])
+        }
         .onChange(of: router.open) { _, id in
             if let id { nav.open(id); router.open = nil }
         }

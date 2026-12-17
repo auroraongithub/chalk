@@ -197,6 +197,7 @@ struct StudyHubView: View {
     @State private var making = false
     @State private var asking = false
     @State private var quizzing = false
+    @State private var dumping = false
     @State private var openGuide: StudyStore.Guide?
 
     private var ready: [Lecture] { subject.lectures.filter { $0.state == .done }.sorted { $0.started < $1.started } }
@@ -223,6 +224,11 @@ struct StudyHubView: View {
                 }
                 .foregroundStyle(.primary)
                 .disabled(ready.isEmpty || !NotesLink.isLinked)
+                Button { dumping = true } label: {
+                    Label("Brain Dump", systemImage: "brain")
+                }
+                .foregroundStyle(.primary)
+                .disabled(ready.isEmpty)
             }
             Section("Study Guides") {
                 ForEach(guides) { g in
@@ -272,6 +278,9 @@ struct StudyHubView: View {
         }
         .sheet(isPresented: $asking) {
             AskView(title: subject.name, subject: (subject.name, ready.map(\.id)))
+        }
+        .sheet(isPresented: $dumping) {
+            BrainDumpView(title: subject.name, subject: subject.name, lectures: ready)
         }
         .sheet(isPresented: $quizzing) {
             QuizView(title: subject.name, subject: subject.name, lectures: ready)

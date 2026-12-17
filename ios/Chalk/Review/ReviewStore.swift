@@ -57,6 +57,32 @@ enum CardParse {
         return s.trimmingCharacters(in: .whitespaces)
     }
 
+    /// The notes with cards added after the last card under the Flashcards heading, or in a new
+    /// Flashcards toggle at the end.
+    static func adding(_ cards: [(String, String)], to md: String) -> String {
+        var lines = md.components(separatedBy: "\n")
+        let new = cards.map { "\($0.0) :: \($0.1)" }
+        if let h = lines.firstIndex(where: { l in
+            let t = l.trimmingCharacters(in: .whitespaces)
+            return t.hasPrefix("#") && t.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("flashcards")
+        }) {
+            let level = lines[h].trimmingCharacters(in: .whitespaces).prefix { $0 == "#" }.count
+            var end = h + 1
+            var last = h
+            while end < lines.count {
+                let t = lines[end].trimmingCharacters(in: .whitespaces)
+                if t.hasPrefix("#"), t.prefix(while: { $0 == "#" }).count <= level { break }
+                if Flashcard(line: strip(t)) != nil { last = end }
+                end += 1
+            }
+            let indent = last == h ? "" : String(lines[last].prefix { $0 == " " || $0 == "\t" })
+            lines.insert(contentsOf: new.map { indent + $0 }, at: last + 1)
+            return lines.joined(separator: "\n")
+        }
+        let base = md.trimmingCharacters(in: .newlines)
+        return (base.isEmpty ? "" : base + "\n\n") + "## Flashcards {toggle=\"true\"}\n" + new.joined(separator: "\n") + "\n"
+    }
+
     /// The notes with one card's line replaced (or removed when `with` is nil). The line's indent and marker stay.
     static func replacing(_ card: ReviewCard, in md: String, with new: (String, String)?) -> String? {
         var lines = md.components(separatedBy: "\n")
@@ -234,6 +260,20 @@ final class ReviewStore {
         NotesSync.shared.saveEdited(card.lectureID, new)
         move(card.id, to: ReviewCard.key(card.lectureID, question))
         return true
+    }
+
+    /// Adds new cards to a class's notes, under its Flashcards heading (made if there's none).
+    /// Returns how many were new.
+    @discardableResult
+    func add(_ cards: [(String, String)], to lectureID: String) -> Int {
+        let files = LectureFiles(id: lectureID)
+        let md = files.notes ?? ""
+        let have = Set(CardParse.cards(lectureID: lectureID, md: md).map(\.id))
+        let fresh = cards.filter { !have.contains(ReviewCard.key(lectureID, $0.0)) && !$0.0.isEmpty && !$0.1.isEmpty }
+        guard !fresh.isEmpty else { return 0 }
+        NotesSync.shared.saveEdited(lectureID, CardParse.adding(fresh, to: md))
+        NotesSync.shared.revision["review", default: 0] += 1
+        return fresh.count
     }
 
     /// Takes cards out of their notes for good.

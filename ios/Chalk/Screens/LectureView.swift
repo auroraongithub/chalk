@@ -9,6 +9,10 @@ struct LectureView: View {
     @Query private var found: [Lecture]
     @State private var pieces: [Piece] = []
     @State private var player = AudioPlayer()
+    @State private var recap = RecapPlayer()
+    @State private var listening = false
+    @State private var makingRecap = false
+    @State private var pickStyle = false
     @State private var sendStatus: String?
     @State private var editing: Line?
     @State private var renaming = false
@@ -20,6 +24,7 @@ struct LectureView: View {
     @State private var doc: EditorDocument?
     @State private var asking = false
     @State private var quizzing = false
+    @State private var dumping = false
     @State private var changing = false
     @State private var confirmRewrite = false
     @State private var confirmContinue = false
@@ -56,9 +61,11 @@ struct LectureView: View {
             NoteTimes.shared.seek = { [id] t in
                 player.play(LectureFiles(id: id).audio, at: t)
             }
-            if (doc != nil && !["lecture", "lecture-edit"].contains(Demo.screen)) || Demo.screen == "ask" { tab = .notes }
-            if Demo.screen == "ask" { asking = true }
+            if (doc != nil && !["lecture", "lecture-edit"].contains(Demo.screen)) || Demo.screen == "ask" || Demo.screen.hasPrefix("teach") { tab = .notes }
+            if Demo.screen == "ask" || Demo.screen.hasPrefix("teach") { asking = true }
             if Demo.screen.hasPrefix("quiz") { quizzing = true }
+            if Demo.screen.hasPrefix("dump") { dumping = true }
+            if Demo.screen == "recap" { recap.load(RecapScript.demo, for: l.id); listening = true }
             if Demo.screen == "lecture-change" { changing = true }
         }
         .onChange(of: service.revision[id]) { reload() }
@@ -78,6 +85,7 @@ struct LectureView: View {
         }
         .onDisappear {
             player.stop()
+            recap.stop()
             NoteTimes.shared.seek = nil
         }
     }
@@ -124,6 +132,7 @@ struct LectureView: View {
                         }
                         Button("Quiz Me", systemImage: "checklist") { quizzing = true }
                             .disabled(!NotesLink.isLinked || l.state != .done)
+                        Button("Brain Dump", systemImage: "brain") { dumping = true }
                         Button("Change Notes…", systemImage: "pencil.line") { changing = true }
                             .disabled(doc == nil || !NotesLink.isLinked)
                         Button("Write Notes Again", systemImage: "arrow.clockwise") { confirmRewrite = true }
@@ -182,7 +191,10 @@ struct LectureView: View {
                 }
               }
             }
-            if RecordingSession.shared.lecture?.id != l.id {
+            if RecordingSession.shared.lecture?.id != l.id && listening {
+                recapItems(l)
+            }
+            if RecordingSession.shared.lecture?.id != l.id && !listening {
             ToolbarItem(placement: .bottomBar) {
                 Button {
                     if player.isPlaying { player.pause() } else { player.play(LectureFiles(id: id).audio, at: player.time) }
@@ -203,6 +215,19 @@ struct LectureView: View {
                         Button("Continue Recording") { Task { await continueRecording(l) } }
                     }
             }
+            ToolbarItem(placement: .bottomBar) {
+                if makingRecap {
+                    ProgressView().frame(width: 34)
+                } else {
+                    Button("Recap", systemImage: "headphones") { startRecap(l) }
+                        .disabled(l.state != .done || RecordingSession.shared.isRecording)
+                        .confirmationDialog("Recap", isPresented: $pickStyle, titleVisibility: .visible) {
+                            ForEach(RecapScript.Style.allCases, id: \.self) { st in
+                                Button(st == .conversation ? "Conversation: two voices" : "Explainer: one voice") { makeRecap(l, st) }
+                            }
+                        }
+                }
+            }
             }
         }
         .sheet(isPresented: $moving) {
@@ -213,6 +238,9 @@ struct LectureView: View {
         }
         .sheet(isPresented: $asking) {
             AskView(lectureID: l.id, title: "\(l.subject?.name ?? "") · \(l.displayTitle)")
+        }
+        .sheet(isPresented: $dumping) {
+            BrainDumpView(title: l.displayTitle, subject: l.subject?.name ?? "", lectures: [l])
         }
         .sheet(isPresented: $quizzing) {
             QuizView(title: l.displayTitle, subject: l.subject?.name ?? "", lectures: [l])
@@ -332,6 +360,89 @@ struct LectureView: View {
         }
         try? ctx.save()
         NotesSync.shared.kick(l.id)
+    }
+
+    @ToolbarContentBuilder
+    private func recapItems(_ l: Lecture) -> some ToolbarContent {
+        ToolbarItem(placement: .bottomBar) {
+            Button(recap.isPlaying ? "Pause" : "Play", systemImage: recap.isPlaying ? "pause.fill" : "play.fill") {
+                if recap.isPlaying { recap.pause() } else { recap.play() }
+            }
+        }
+        ToolbarItem(placement: .bottomBar) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Recap · " + (recap.script?.style.title ?? "")).font(.caption.weight(.semibold))
+                HStack(spacing: 8) {
+                    ProgressView(value: recap.progress).tint(Color(.label))
+                    Text("-" + recap.remaining.clock).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            .frame(minWidth: 150)
+            .padding(.horizontal, 6)
+            .accessibilityElement(children: .combine)
+        }
+        ToolbarItem(placement: .bottomBar) {
+            Menu {
+                Picker("Speed", selection: $recap.speed) {
+                    ForEach([0.8, 1, 1.25, 1.5], id: \.self) { v in Text(v.formatted() + "×").tag(v) }
+                }
+                Section {
+                    ForEach(RecapScript.Style.allCases, id: \.self) { st in
+                        Button {
+                            if let s = RecapScript.load(l.id, st) { recap.load(s, for: l.id); recap.play() } else { makeRecap(l, st) }
+                        } label: {
+                            if recap.script?.style == st { Label(st.title, systemImage: "checkmark") } else { Text(st.title) }
+                        }
+                    }
+                }
+                Button("Skip Back", systemImage: "backward") { recap.skip(-1) }
+                Button("Make Again", systemImage: "arrow.clockwise") { makeRecap(l, recap.script?.style ?? .conversation) }
+                    .disabled(!NotesLink.isLinked)
+                if let s = recap.script {
+                    ShareLink(item: s.lines.map(\.text).joined(separator: "\n\n")) { Label("Share Script", systemImage: "square.and.arrow.up") }
+                }
+            } label: {
+                Text(recap.speed.formatted() + "×").font(.subheadline.weight(.semibold).monospacedDigit())
+            }
+        }
+        ToolbarItem(placement: .bottomBar) {
+            Button("Back to Recording", systemImage: "headphones") {
+                recap.pause()
+                withAnimation(.smooth) { listening = false }
+            }
+            .buttonStyle(.glassProminent)
+            .tint(Color(.label))
+        }
+    }
+
+    private func startRecap(_ l: Lecture) {
+        if recap.script != nil && recap.lectureID == l.id {
+        } else if let s = RecapScript.load(l.id, .conversation) ?? RecapScript.load(l.id, .explainer) {
+            recap.load(s, for: l.id)
+        } else {
+            pickStyle = true
+            return
+        }
+        player.pause()
+        withAnimation(.smooth) { listening = true }
+        recap.play()
+    }
+
+    private func makeRecap(_ l: Lecture, _ st: RecapScript.Style) {
+        makingRecap = true
+        recap.pause()
+        Task {
+            defer { makingRecap = false }
+            do {
+                let s = try await RecapScript.make(l, st)
+                recap.load(s, for: l.id)
+                player.pause()
+                withAnimation(.smooth) { listening = true }
+                recap.play()
+            } catch {
+                sendStatus = error.localizedDescription
+            }
+        }
     }
 
     private func continueRecording(_ l: Lecture) async {

@@ -118,6 +118,11 @@ jobs:
           shot 30b-quiz-question -screen quiz-question
           shot 30c-quiz-answer -screen quiz-answer
           shot 30d-quiz-done -screen quiz-done
+          shot 31-teach -screen teach
+          shot 31b-teach-summary -screen teach-summary
+          shot 32-dump -screen dump
+          shot 32b-dump-result -screen dump-result
+          shot 33-recap -screen recap
           shot 13b-study -screen study
           shot 13a-study-hub -screen study-hub
           shot 13c-study-guide -screen study-guide

@@ -136,7 +136,7 @@ struct HomeView: View {
         case "settings", "dev": nav.showSettings = true
         case "search": nav.showSearch = true
         case "subject", "subject-select", "schedule", "study", "study-guide", "study-hub": if let db { nav.classesPath = [.subject(db.persistentModelID.storeID)] }
-        case "lecture", "lecture-edit", "lecture-notes", "lecture-notes-edit", "lecture-change", "ask", "notes-image", "flashcards", "flashcards-answer", "quiz", "quiz-question", "quiz-answer", "quiz-done": nav.classesPath = [.lecture("demo-main")]
+        case "lecture", "lecture-edit", "lecture-notes", "lecture-notes-edit", "lecture-change", "ask", "notes-image", "flashcards", "flashcards-answer", "quiz", "quiz-question", "quiz-answer", "quiz-done", "teach", "teach-summary", "dump", "dump-result", "recap": nav.classesPath = [.lecture("demo-main")]
         case "lecture-transcribing": nav.classesPath = [.lecture("demo-busy")]
         case "review", "practice", "practice-answer", "cards": nav.tab = .review
         default: break

@@ -592,4 +592,8 @@ struct Flashcard: Hashable {
         answer = line[r.upperBound...].trimmingCharacters(in: .whitespaces)
         if question.isEmpty || answer.isEmpty { return nil }
     }
+    /// "question :: answer" as a pair, or nil.
+    static func split(_ line: String) -> (String, String)? {
+        Flashcard(line: line).map { ($0.question, $0.answer) }
+    }
 }

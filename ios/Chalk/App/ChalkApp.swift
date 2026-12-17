@@ -63,6 +63,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         if let key = response.notification.request.content.userInfo["start"] as? String {
             await MainActor.run { AppRouter.shared.startKey = key }
+        } else if let id = response.notification.request.content.userInfo["dump"] as? String {
+            await MainActor.run { AppRouter.shared.dump = id }
         } else if response.actionIdentifier == "stop" {
             await MainActor.run { RecordingSession.shared.end() }
         } else if let id = response.notification.request.content.userInfo["lecture"] as? String {
@@ -113,6 +115,8 @@ final class AppRouter {
     var startKey: String?
     /// Set from anywhere to show the live recording screen (Home presents it).
     var showLive = false
+    /// A class to brain dump about (right after it ends, or from the reminder).
+    var dump: String?
 }
 
 struct RootView: View {

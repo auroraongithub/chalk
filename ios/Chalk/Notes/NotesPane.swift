@@ -157,8 +157,11 @@ struct AskChat: Codable, Identifiable, Hashable {
     var title = ""
     var created = Date.now
     var turns: [Turn] = []
+    /// Teach It Back: the student explains, a classmate asks. The first turn is the classmate's, with no question.
+    var teach: Bool? = nil
 
-    var name: String { title.isEmpty ? (turns.first?.q ?? "New Chat") : title }
+    var isTeach: Bool { teach == true }
+    var name: String { title.isEmpty ? (isTeach ? "Teach It Back" : turns.first?.q ?? "New Chat") : title }
 
     static func load(_ url: URL) -> [AskChat] {
         guard let d = try? Data(contentsOf: url), let c = try? JSONDecoder().decode([AskChat].self, from: d) else { return [] }
@@ -192,7 +195,11 @@ struct AskView: View {
     @State private var renaming = false
     @State private var newName = ""
     @State private var confirmDelete = false
+    @State private var ending = false
+    @State private var summary: TeachSummary?
     @FocusState private var focused: Bool
+
+    private var ids: [String] { subject?.ids ?? [lectureID] }
 
     private var waiting: Bool { current.turns.last.map { $0.a == nil } ?? false }
 
@@ -202,11 +209,13 @@ struct AskView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         ForEach(Array(current.turns.enumerated()), id: \.offset) { i, t in
-                            Text(t.q)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
-                                .background(Color(.secondarySystemFill), in: .rect(cornerRadius: 18))
-                                .frame(maxWidth: .infinity, alignment: .trailing)
+                            if !t.q.isEmpty {
+                                Text(t.q)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
+                                    .background(Color(.secondarySystemFill), in: .rect(cornerRadius: 18))
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                            }
                             if let a = t.a {
                                 Text(Self.markdown(a))
                                     .textSelection(.enabled)
@@ -231,18 +240,21 @@ struct AskView: View {
                             Text("Ask anything about this \(what)")
                                 .font(.title3.weight(.semibold))
                             Text(title).font(.subheadline).foregroundStyle(.secondary)
+                            Button("Teach It Back", systemImage: "person.2") { startTeach() }
+                                .buttonStyle(.glass)
+                                .padding(.top, 14)
+                                .allowsHitTesting(true)
                         }
                         .multilineTextAlignment(.center)
                         .frame(width: 300)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .allowsHitTesting(false)
                     }
                 }
                 .onChange(of: current.turns.count) { withAnimation { proxy.scrollTo(current.turns.count - 1, anchor: .bottom) } }
             }
             .safeAreaInset(edge: .bottom) {
                 HStack(alignment: .bottom, spacing: 8) {
-                    TextField("Ask about this \(what)", text: $question, axis: .vertical)
+                    TextField(current.isTeach ? "Explain it in your own words" : "Ask about this \(what)", text: $question, axis: .vertical)
                         .lineLimit(1...5)
                         .focused($focused)
                         .padding(.horizontal, 14)
@@ -263,6 +275,8 @@ struct AskView: View {
                     Menu {
                         Button("New Chat", systemImage: "square.and.pencil") { newChat() }
                             .disabled(current.turns.isEmpty)
+                        Button("Teach It Back", systemImage: "person.2") { startTeach() }
+                            .disabled(current.isTeach && current.turns.count <= 1)
                         if !chats.isEmpty {
                             Section("Chats") {
                                 ForEach(chats) { c in
@@ -286,7 +300,16 @@ struct AskView: View {
                         Button("Delete Chat", role: .destructive) { deleteCurrent() }
                     }
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if current.isTeach && current.turns.count > 1 {
+                        if ending { ProgressView() } else { Button("End") { endTeach() }.fontWeight(.semibold) }
+                    } else {
+                        Button("Done", systemImage: "checkmark") { dismiss() }
+                    }
+                }
+            }
+            .sheet(item: $summary) { sm in
+                TeachSummaryView(summary: sm) { dismiss() }
             }
             .alert("Rename Chat", isPresented: $renaming) {
                 TextField("Name", text: $newName)
@@ -297,6 +320,16 @@ struct AskView: View {
                 }
             }
             .onAppear {
+                if Demo.isOn && Demo.screen.hasPrefix("teach") {
+                    current = AskChat(turns: [
+                        .init(q: "", a: "Okay, I missed this class. What's normalization even for?"),
+                        .init(q: "It's so the data isn't repeated everywhere, like one fact in one place.",
+                              a: "Got it. So what goes wrong if the same fact is in two places?"),
+                        .init(q: "If you update one and forget the other they don't match", a: nil),
+                    ], teach: true)
+                    if Demo.screen == "teach-summary" { summary = Demo.teachSummary }
+                    return
+                }
                 if Demo.isOn {
                     current.turns = [.init(q: "What's the difference between 2NF and 3NF?",
                                            a: "**2NF** removes *partial* dependencies: every non-key column depends on the whole key.\n\n**3NF** also removes *transitive* dependencies: non-key columns don't depend on other non-key columns. The professor said this will be on the prelim.")]
@@ -340,9 +373,51 @@ struct AskView: View {
         AskChat.save(chatsURL, chats)
     }
 
+    private var teachHistory: [[String: String]] {
+        current.turns.flatMap { t -> [[String: String]] in
+            (t.q.isEmpty ? [] : [["r": "u", "t": t.q]]) + (t.a.map { [["r": "a", "t": $0]] } ?? [])
+        }
+    }
+
+    private func startTeach() {
+        store()
+        current = AskChat(teach: true)
+        current.turns = [.init(q: "", a: nil)]
+        error = nil
+        let chatID = current.id
+        Task {
+            do {
+                let r = try await NotesSync.shared.tool("teach", ids: ids, subject: subject?.name ?? "", ["history": []])
+                guard current.id == chatID else { return }
+                current.turns[0].a = r["reply"] as? String ?? "Teach me this class. Where does it start?"
+                focused = true
+            } catch {
+                guard current.id == chatID else { return }
+                current = AskChat()
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func endTeach() {
+        ending = true
+        error = nil
+        Task {
+            defer { ending = false }
+            do {
+                let r = try await NotesSync.shared.tool("teach_end", ids: ids, subject: subject?.name ?? "", ["history": teachHistory])
+                store()
+                summary = TeachSummary(r, fallback: subject == nil ? lectureID : subject?.ids.last)
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
     private func send() {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
+        if current.isTeach { sendTeach(q); return }
         let history = current.turns.flatMap { t in t.a.map { [["r": "u", "t": t.q], ["r": "a", "t": $0]] } ?? [] }
         current.turns.append(.init(q: q, a: nil))
         question = ""
@@ -365,6 +440,118 @@ struct AskView: View {
                 question = q
                 self.error = error.localizedDescription
             }
+        }
+    }
+
+    private func sendTeach(_ q: String) {
+        current.turns.append(.init(q: q, a: nil))
+        question = ""
+        error = nil
+        let history = teachHistory
+        let chatID = current.id
+        Task {
+            do {
+                let r = try await NotesSync.shared.tool("teach", ids: ids, subject: subject?.name ?? "", ["history": history])
+                guard current.id == chatID else { return }
+                current.turns[current.turns.count - 1].a = r["reply"] as? String ?? ""
+                store()
+            } catch {
+                guard current.id == chatID else { return }
+                current.turns.removeLast()
+                question = q
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}
+
+/// What a Teach It Back session showed: explained well, still unclear (each with a card to add).
+struct TeachSummary: Identifiable {
+    struct Gap: Identifiable { let id = UUID(); var point: String; var card: (String, String)?; var lectureID: String? }
+    let id = UUID()
+    var well: [String]
+    var unclear: [Gap]
+
+    init(well: [String], unclear: [Gap]) { self.well = well; self.unclear = unclear }
+
+    init(_ o: [String: Any], fallback: String?) {
+        well = o["well"] as? [String] ?? []
+        unclear = (o["unclear"] as? [[String: Any]] ?? []).compactMap { u in
+            guard let p = u["point"] as? String else { return nil }
+            return Gap(point: p, card: Flashcard.split(u["card"] as? String ?? ""), lectureID: u["class"] as? String ?? fallback)
+        }
+    }
+}
+
+struct TeachSummaryView: View {
+    let summary: TeachSummary
+    var onDone: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var added: Int?
+
+    private var cards: [TeachSummary.Gap] { summary.unclear.filter { $0.card != nil && $0.lectureID != nil } }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !summary.well.isEmpty {
+                    Section("Explained Well") {
+                        ForEach(summary.well, id: \.self) { w in
+                            Label(w, systemImage: "checkmark").labelStyle(Tight())
+                        }
+                    }
+                }
+                if !summary.unclear.isEmpty {
+                    Section("Still Unclear") {
+                        ForEach(summary.unclear) { g in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label(g.point, systemImage: "questionmark").labelStyle(Tight())
+                                if let c = g.card {
+                                    Text(c.0 + " — " + c.1).font(.subheadline).foregroundStyle(.secondary).padding(.leading, 28)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .page()
+            .navigationTitle("Teach It Back")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", systemImage: "checkmark") { dismiss(); onDone() }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if !cards.isEmpty {
+                    Button { add() } label: {
+                        Text(added.map { "Added \($0) Flashcards" } ?? "Add \(cards.count) Flashcards")
+                            .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                    }
+                    .inkProminent()
+                    .disabled(added != nil)
+                    .padding(.horizontal, 20)
+                }
+            }
+        }
+    }
+
+    private func add() {
+        var n = 0
+        for (lid, gs) in Dictionary(grouping: cards, by: { $0.lectureID! }) {
+            n += Demo.isOn ? gs.count : ReviewStore.shared.add(gs.compactMap(\.card), to: lid)
+        }
+        withAnimation { added = n }
+    }
+}
+
+/// A list label with the icon close to the text, in the text's colour.
+struct Tight: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            configuration.icon.font(.footnote.weight(.semibold)).foregroundStyle(.secondary).frame(width: 18)
+            configuration.title
         }
     }
 }

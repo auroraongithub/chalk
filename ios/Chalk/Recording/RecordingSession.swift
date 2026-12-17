@@ -213,6 +213,7 @@ final class RecordingSession {
         NotesSync.shared.kick(l.id)
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["class-over"])
         Log.add("ended \(l.id), \(l.pieces) pieces")
+        BrainDump.classEnded(l)
         lecture = nil
         lines = []
     }

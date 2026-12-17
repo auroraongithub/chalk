@@ -15,6 +15,8 @@ struct SettingsView: View {
     @State private var showLink = false
     @State private var linked = NotesLink.isLinked
     @AppStorage("appearance") private var appearance = Appearance.system
+    @AppStorage("dump-after") private var dumpAfter = true
+    @AppStorage("dump-remind") private var dumpRemind = true
     @State private var export = MarkdownExport.shared
     @State private var pickFolder = false
 
@@ -77,6 +79,15 @@ struct SettingsView: View {
                     } label: {
                         Label("Theme", systemImage: "circle.lefthalf.filled")
                     }
+                }
+
+                Section {
+                    Toggle(isOn: $dumpAfter) { Label("After Class", systemImage: "brain") }
+                    Toggle(isOn: $dumpRemind) { Label("Reminder Later", systemImage: "bell") }
+                } header: {
+                    Text("Brain Dump")
+                } footer: {
+                    Text("Write what you remember, then see what you missed.")
                 }
 
                 Section("Storage") {
